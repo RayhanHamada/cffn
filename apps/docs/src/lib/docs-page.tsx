@@ -1,4 +1,3 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import {
     DocsBody,
@@ -8,13 +7,13 @@ import {
     MarkdownCopyButton,
     ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
-import { Suspense, use } from "react";
+import { use } from "react";
 
 import { useMDXComponents } from "@/components/mdx";
 import { getPageImageUrl, gitConfig } from "@/lib/shared";
 import { docs, source } from "@/lib/source";
 
-const serverLoader = createServerFn({
+export const loadDocsPage = createServerFn({
     method: "GET",
 })
     .validator((slugs: string[]) => slugs)
@@ -32,7 +31,7 @@ const serverLoader = createServerFn({
         };
     });
 
-const Content = ({
+export const DocsPageView = ({
     path,
     markdownUrl,
 }: {
@@ -65,35 +64,3 @@ const Content = ({
         </DocsPage>
     );
 };
-
-const Page = () => {
-    const data = Route.useLoaderData();
-
-    return (
-        <Suspense>
-            <Content path={data.path} markdownUrl={data.markdownUrl} />
-        </Suspense>
-    );
-};
-
-export const Route = createFileRoute("/docs/$")({
-    component: Page,
-    loader: async ({ params }) => {
-        const slugs = params._splat?.split("/") ?? [];
-        const data = await serverLoader({ data: slugs });
-
-        if (data === null) {
-            // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router signals not-found by throwing this object.
-            throw notFound();
-        }
-
-        await docs.getPage(data.path)?.preload();
-
-        return data;
-    },
-    head: ({ loaderData }) => ({
-        meta: loaderData
-            ? [{ property: "og:image", content: loaderData.imageUrl }]
-            : [],
-    }),
-});
