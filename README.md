@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/RayhanHamada/cffn/actions/workflows/ci.yml/badge.svg)](https://github.com/RayhanHamada/cffn/actions/workflows/ci.yml)
 
-A small, functional API over Cloudflare Durable Objects and Workflows.
+A small, functional API over Cloudflare Durable Objects and Workflows, inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typescript) — a library for stateful actors on any platform.
 
 ```ts
 import { defineDurableObject, defineWorkflow } from "cffn";
