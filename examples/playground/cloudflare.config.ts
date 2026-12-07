@@ -9,11 +9,16 @@ export default defineConfig({
         entrypoint,
         exports: {
             Counter: exports.durableObject({ storage: "sqlite" }),
+            BareCounter: exports.durableObject({ storage: "sqlite" }),
         },
         env: {
             COUNTER: bindings.durableObject({
                 worker: "playground",
                 exportName: "Counter",
+            }),
+            BARE_COUNTER: bindings.durableObject({
+                worker: "playground",
+                exportName: "BareCounter",
             }),
         },
     },

@@ -4,16 +4,7 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vite-plus/test";
 
 import { Counter } from "../src/counter.ts";
-
-const readMessage = async (socket: WebSocket) => {
-    const { promise, resolve } = Promise.withResolvers<string>();
-
-    socket.addEventListener("message", (event) => {
-        resolve(String(event.data));
-    });
-
-    return await promise;
-};
+import { readMessage } from "./read-message.ts";
 
 describe("playground worker", () => {
     it("increments and reports the counter state", async () => {
