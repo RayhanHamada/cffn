@@ -80,6 +80,10 @@ bun run ready  # build, check, test: the same gate CI runs
 
 Package-level scripts work too, for example `vp run cffn#test` or `vp run playground#dev`.
 
+`apps/docs` is a Fumadocs site on TanStack Start, built and served on Cloudflare Workers by the Cloudflare Vite plugin. Run it with `vp run docs#dev` (port 3000) and deploy with `vp run docs#deploy`.
+
 ## CI
 
 `.github/workflows/ci.yml` runs build → check → test on `main` pushes, every pull request, and manual dispatch, with `voidzero-dev/setup-vp` installing Vite+ and Node.js 24. The steps pass `--no-cache`: a cached rebuild can skip `cffn/dist` and `.cloudflare/types`, which the next step reads.
+
+`.github/workflows/deploy-docs.yml` deploys `apps/docs` to Cloudflare on `main` when the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets are set; it skips otherwise.
