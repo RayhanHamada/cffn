@@ -1,7 +1,7 @@
 {
     "name": "cffn",
     "version": "0.0.0",
-    "description": "A functional, typed API over Cloudflare Durable Objects.",
+    "description": "A functional, typed API over Cloudflare Durable Objects and Workflows.",
     "license": "MIT",
     "files": [
         "dist"

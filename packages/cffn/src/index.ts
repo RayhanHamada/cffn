@@ -1,5 +1,5 @@
 /**
- * `cffn` — a functional API over Cloudflare Durable Objects.
+ * `cffn` — a functional API over Cloudflare Durable Objects and Workflows.
  *
  * Define RPC methods, per-instance vars, lifecycle hooks, and hibernatable
  * WebSocket handlers in a plain object, then export the compiled
@@ -49,3 +49,30 @@ export {
     createMockDurableObjectState,
     createTestDoCtx,
 } from "./test-utils.ts";
+
+export {
+    type AnyWorkflowClass,
+    type DefineWorkflow,
+    type DefineWorkflowWith,
+    type WorkflowClass,
+    type WorkflowClassEnv,
+    type WorkflowClassOutput,
+    type WorkflowClassParams,
+    type WorkflowContext,
+    type WorkflowDefinition,
+    type WorkflowInitContext,
+    type WorkflowInstance,
+    type WorkflowPublicStep,
+    type WorkflowPublicSteps,
+    type WorkflowRunContext,
+    type WorkflowRunHandler,
+    type WorkflowSerializable,
+    type WorkflowStepArgs,
+    type WorkflowStepContext,
+    type WorkflowStepDefinition,
+    type WorkflowStepEntry,
+    type WorkflowStepHandler,
+    type WorkflowStepResult,
+    type WorkflowSteps,
+    defineWorkflow,
+} from "./workflow.ts";

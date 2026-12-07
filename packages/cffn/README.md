@@ -1,6 +1,6 @@
 # cffn
 
-A small, functional API over Cloudflare Durable Objects.
+A small, functional API over Cloudflare Durable Objects and Workflows.
 
 Instead of hand-writing a `DurableObject` subclass, describe the object as a plain definition:
 
@@ -19,6 +19,21 @@ export const Counter = defineDurableObject({
 ```
 
 `Counter` is a real `DurableObject<Env>` subclass, so it works directly at the Workers binding boundary. Typed stubs, lifecycle hooks, and a lightweight test harness come from the same definition.
+
+Workflows use the same shape: declare steps, a `run` body, and lifecycle hooks instead of extending `WorkflowEntrypoint`.
+
+```ts
+import { defineWorkflow } from "cffn";
+
+export const OrderWorkflow = defineWorkflow<Env, { orderId: string }>()({
+    steps: {
+        reserve: (_wf, orderId: string) => `reservation:${orderId}`,
+    },
+    async run(wf) {
+        return { reservation: await wf.steps.reserve(wf.params.orderId) };
+    },
+});
+```
 
 ## Install
 
@@ -364,6 +379,200 @@ The harness exposes:
 
 It includes an in-memory key/value `storage` implementation and a mock `blockConcurrencyWhile`. SQL, sync KV, bookmarks, facets, and real WebSockets are not implemented; supply `options.state` if a test needs a different state surface.
 
+## Workflows
+
+`defineWorkflow` compiles a functional definition into a real `WorkflowEntrypoint<Env, Params>` subclass. `cf` declares it with `exports.workflow(...)`, and the generated binding is typed as `Workflow<Params>`.
+
+```ts
+// src/order-workflow.ts
+import { defineWorkflow } from "cffn";
+
+interface Env {
+    readonly ORDERS: D1Database;
+}
+
+export interface OrderParams {
+    readonly orderId: string;
+    readonly amount: number;
+}
+
+export const OrderWorkflow = defineWorkflow<Env, OrderParams>()({
+    init: async (_wf) => {
+        // Runs in the constructor, once per instance lifetime.
+    },
+
+    steps: {
+        reserve: async (wf, orderId: string) => {
+            const row = await wf.env.ORDERS
+                .prepare("SELECT 1 AS ok FROM orders WHERE id = ?")
+                .bind(orderId)
+                .first();
+
+            return row === null ? `reservation:${orderId}` : `existing:${orderId}`;
+        },
+
+        charge: {
+            run: (wf, amount: number) => `receipt:${amount}:${wf.params.orderId}`,
+            retries: { limit: 3, delay: "10 seconds", backoff: "linear" },
+            timeout: "1 minute",
+            sensitive: "output",
+            rollback: async (wf, rollback) => {
+                console.log("refunding", wf.instanceId, rollback.error.message);
+            },
+        },
+    },
+
+    onStart: (wf) => {
+        console.log("started", wf.instanceId);
+    },
+
+    async run(wf, event, step) {
+        const reservation = await wf.steps.reserve(wf.params.orderId);
+        const receipt = await wf.steps.charge(wf.params.amount);
+
+        return { reservation, receipt, event: event.payload };
+    },
+
+    onComplete: (_wf, output) => {
+        console.log("complete", output.receipt);
+    },
+
+    onError: (wf, error) => {
+        console.error("failed", wf.instanceId, error);
+    },
+});
+```
+
+Export it from the Worker entry and declare both the export and the binding:
+
+```ts
+// src/index.ts
+import { OrderWorkflow } from "./order-workflow.ts";
+
+export { OrderWorkflow };
+
+export default {
+    async fetch(request: Request, env: Env) {
+        const { id } = await request.json<{ id: string }>();
+        const instance = await env.ORDER_WORKFLOW.create({
+            id,
+            params: { orderId: id, amount: 25 },
+        });
+
+        return Response.json({ id: instance.id });
+    },
+};
+```
+
+```ts
+// cloudflare.config.ts
+exports: {
+    OrderWorkflow: exports.workflow({ name: "order-workflow" }),
+},
+env: {
+    ORDER_WORKFLOW: bindings.workflow({
+        name: "order-workflow",
+        worker: "order-worker",
+        exportName: "OrderWorkflow",
+    }),
+},
+```
+
+### `defineWorkflow(definition)` and `defineWorkflow<Env, Params>()(definition)`
+
+The direct call infers steps and output. `Env` defaults to `Cloudflare.Env`; annotate a context to pin a hand-written environment. `Params` defaults to `unknown`.
+
+When the payload must be typed, use the curried form. It fixes `Env` and `Params` before the definition is checked, so every handler and lifecycle hook gets a fully typed `wf` without annotating the event argument:
+
+```ts
+const Workflow = defineWorkflow<Env, { id: string }>()({
+    steps: { load: (_wf, id: string) => id },
+    run: async (wf) => ({ loaded: await wf.steps.load(wf.params.id) }),
+});
+```
+
+A type argument cannot be supplied to the direct form, because TypeScript fills the remaining generics with defaults instead of inferring them.
+
+| Field | Description |
+| --- | --- |
+| `steps` | Named steps `(wf, ...args) => result`, or `{ run, retries, timeout, sensitive, rollback, rollbackConfig }`. Optional when `run` uses the native `step`. |
+| `run` | `(wf, event, step) => output`. Same `event`/`step` objects as the native `WorkflowEntrypoint.run`. |
+| `init` / `setup` | Constructor-level hook, awaited before `onStart`/`run`. `init` wins. |
+| `onStart` | Runs after `init`, before `run`, on every engine lifetime (including replays). |
+| `onComplete` | Runs after `run` resolves, with the awaited output. |
+| `onError` | Runs when `init`, `onStart`, `run`, or `onComplete` throws. The original error is rethrown; if the hook also throws, both are reported as an `AggregateError`. |
+
+Each step handler receives a `wf` context:
+
+```ts
+interface WorkflowContext<Env, Params> {
+    readonly ctx: ExecutionContext;
+    readonly env: Env;
+    readonly event: Readonly<WorkflowEvent<Params>>;
+    readonly params: Readonly<Params>;
+    readonly instanceId: string;
+    readonly workflowName: string;
+}
+
+interface WorkflowStepContext<Env, Params> extends WorkflowContext<Env, Params> {
+    readonly step: { name: string; count: number }; // native fields
+    readonly attempt: number;
+    readonly config: { /* native step config */ };
+}
+```
+
+`run`, `onStart`, `onComplete`, and `onError` receive the same context plus the declared steps:
+
+```ts
+interface WorkflowRunContext<Env, Params, Steps> extends WorkflowContext<Env, Params> {
+    readonly steps: { [K in keyof Steps]: (...args) => Promise<Result> };
+    runStep<K extends keyof Steps & string>(
+        name: string,
+        key: K,
+        ...args: StepArgs<Steps[K]>
+    ): Promise<StepResult<Steps[K]>>;
+}
+```
+
+Named steps are executed through the native `step.do(...)`, so retries, timeouts, replay caching, and rollbacks keep working. Use `wf.runStep("load order-1", "load", id)` when one step definition must run under dynamic, deterministic names (for example one call per payload entry).
+
+### Testing Workflows
+
+`@cloudflare/vitest-plugin` exposes `introspectWorkflowInstance` to drive a real instance:
+
+```ts
+import { introspectWorkflowInstance } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+
+describe("OrderWorkflow", () => {
+    it("completes", async () => {
+        const instance = await introspectWorkflowInstance(
+            env.ORDER_WORKFLOW,
+            "order-1"
+        );
+
+        await instance.modify(async (m) => {
+            await m.disableSleeps();
+        });
+
+        await env.ORDER_WORKFLOW.create({
+            id: "order-1",
+            params: { orderId: "order-1", amount: 25 },
+        });
+
+        await instance.waitForStatus("complete");
+        await expect(instance.getOutput()).resolves.toMatchObject({
+            reservation: "reservation:order-1",
+        });
+
+        await instance.dispose();
+    });
+});
+```
+
+Always dispose the introspector, either with `await using` (requires `lib: ["esnext.disposable"]`) or explicitly with `await instance.dispose()`.
+
 ## Runtime edge cases
 
 - **Hibernation and eviction.** `vars` is per active instance and is lost when the object is evicted or hibernates. Persist durable state in `doCtx.storage`. `init` runs again on construction, so it must be idempotent. Cloudflare provides no shutdown hook: write state incrementally instead of flushing on eviction.
@@ -375,3 +584,8 @@ It includes an in-memory key/value `storage` implementation and a mock `blockCon
 - **Reserved names.** `fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`, `dup`, `constructor`, `then`, and the stub properties `id` and `name` cannot be RPC method names. Use the definition-level `fetch`, `connect`, `alarm`, and `websocket` fields instead.
 - **Stub shape.** Wrappers are prototype methods on the compiled class. Export the class itself; do not re-wrap it or copy methods off the prototype.
 - **Build output.** `cloudflare:workers` stays external in the published bundle and is resolved by the Workers runtime, not by Node.
+- **Workflow replay.** Workflows replay `run` after hibernation or a retry. Only work inside `step.do(...)` is cached; `init`, `onStart`, `onComplete`, and side effects written outside a step run again. Keep them idempotent and put side effects in steps.
+- **At least one step.** The Workflows engine requires an instance to execute at least one step. A `run` that only returns a value fails at runtime; call a declared step or `step.do(...)`.
+- **Step names.** Replay matches cached results by step name and call order. Use stable names and `wf.runStep(...)` for dynamic loops instead of interpolating nondeterministic values.
+- **Params serialization.** Workflow payloads, step results, and step arguments must be structured-cloneable. `WorkflowSerializable<T>` aliases the Workers check.
+- **Config and binding names.** `exports.workflow({ name })` sets the stable Workflow name; `bindings.workflow({ name, worker, exportName })` must use the same `name` and the exported class name. `exportName` alone does not identify the Workflow.

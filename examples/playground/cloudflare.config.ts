@@ -10,6 +10,7 @@ export default defineConfig({
         exports: {
             Counter: exports.durableObject({ storage: "sqlite" }),
             BareCounter: exports.durableObject({ storage: "sqlite" }),
+            OrderWorkflow: exports.workflow({ name: "order-workflow" }),
         },
         env: {
             COUNTER: bindings.durableObject({
@@ -20,6 +21,12 @@ export default defineConfig({
                 worker: "playground",
                 exportName: "BareCounter",
             }),
+            ORDER_WORKFLOW: bindings.workflow({
+                name: "order-workflow",
+                worker: "playground",
+                exportName: "OrderWorkflow",
+            }),
+            GREETING: bindings.text("hello from cffn"),
         },
     },
 });

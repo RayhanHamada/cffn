@@ -1,0 +1,75 @@
+import { introspectWorkflowInstance } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vite-plus/test";
+
+import type { OrderOutput, OrderParams } from "../src/order-workflow.ts";
+
+describe("order workflow", () => {
+    it("exposes the payload type on the workflow binding", () => {
+        const workflow: Workflow<OrderParams> = env.ORDER_WORKFLOW;
+
+        const output: Promise<OrderOutput> = Promise.resolve({
+            orderId: "order-1",
+            reservation: "reservation:order-1",
+            receipt: "receipt:25:order-1",
+        });
+
+        expect(workflow).toBe(env.ORDER_WORKFLOW);
+        expect(output).toBeInstanceOf(Promise);
+    });
+
+    it("runs the cffn-defined steps and returns the output", async () => {
+        const id = "order-1";
+
+        const instance = await introspectWorkflowInstance(
+            env.ORDER_WORKFLOW,
+            id
+        );
+
+        await instance.modify(async (m) => {
+            await m.disableSleeps();
+        });
+
+        await env.ORDER_WORKFLOW.create({
+            id,
+            params: { orderId: id, amount: 25 },
+        });
+
+        await instance.waitForStatus("complete");
+        await expect(instance.getOutput()).resolves.toStrictEqual({
+            orderId: id,
+            reservation: `reservation:${id}`,
+            receipt: `receipt:25:${id}`,
+        });
+
+        await expect(
+            instance.waitForStepResult({ name: "reserve" })
+        ).resolves.toBe(`reservation:${id}`);
+    });
+
+    it("surfaces a failing step through onError and the instance status", async () => {
+        const id = "order-failing";
+
+        const instance = await introspectWorkflowInstance(
+            env.ORDER_WORKFLOW,
+            id
+        );
+
+        await instance.modify(async (m) => {
+            await m.disableSleeps();
+            await m.disableRetryDelays();
+        });
+
+        await env.ORDER_WORKFLOW.create({
+            id,
+            params: { orderId: id, amount: 0 },
+        });
+
+        await instance.waitForStatus("errored");
+        await expect(instance.getError()).resolves.toMatchObject({
+            message: "amount must be positive",
+        });
+
+        await instance.dispose();
+    });
+});

@@ -6,6 +6,8 @@ export { BareCounter } from "./bare.ts";
 
 export { Counter } from "./counter.ts";
 
+export { OrderWorkflow } from "./order-workflow.ts";
+
 /**
  * HTTP surface for the playground.
  *
@@ -20,6 +22,10 @@ export default {
 
         if (url.pathname.startsWith("/bare")) {
             return await handleBare(request, url, name, ctx);
+        }
+
+        if (url.pathname.startsWith("/workflow")) {
+            return await handleWorkflow(request, url, env);
         }
 
         return await handleCffn(request, url, name, env);
@@ -59,6 +65,39 @@ const handleBare = async (
     }
 
     return Response.json({ name, state: await bare.state() });
+};
+
+const handleWorkflow = async (request: Request, url: URL, env: Env) => {
+    if (url.pathname === "/workflow" && request.method === "POST") {
+        const orderId = url.searchParams.get("orderId") ?? crypto.randomUUID();
+        const amount = Number(url.searchParams.get("amount") ?? "1");
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+            return Response.json(
+                { error: "amount must be a positive number" },
+                { status: 400 }
+            );
+        }
+
+        const instance = await env.ORDER_WORKFLOW.create({
+            id: orderId,
+            params: { orderId, amount },
+        });
+
+        return Response.json({ id: instance.id });
+    }
+
+    if (!url.pathname.startsWith("/workflow/")) {
+        return Response.json(
+            { error: "use POST /workflow or GET /workflow/<id>" },
+            { status: 404 }
+        );
+    }
+
+    const id = url.pathname.slice("/workflow/".length);
+    const instance = await env.ORDER_WORKFLOW.get(id);
+
+    return Response.json({ id, status: await instance.status() });
 };
 
 const handleCffn = async (
