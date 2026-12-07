@@ -104,6 +104,28 @@ describe(createTestDoCtx, () => {
         expect(test.memory.errors).toBe(1);
     });
 
+    it("clones a plain-object memory template per harness", async () => {
+        const Template = defineDurableObject<TestEnv>()({
+            memory: { hits: 0, tags: [] as string[] },
+            methods: {
+                hit(doCtx) {
+                    doCtx.memory.hits += 1;
+                    doCtx.memory.tags.push("hit");
+
+                    return doCtx.memory.hits;
+                },
+            },
+        });
+
+        const first = createTestDoCtx(Template, { env });
+        const second = createTestDoCtx(Template, { env });
+
+        await expect(first.call("hit")).resolves.toBe(1);
+        await expect(second.call("hit")).resolves.toBe(1);
+        expect(first.memory.tags).toStrictEqual(["hit"]);
+        expect(second.memory.tags).toStrictEqual(["hit"]);
+    });
+
     it("blocks calls until init resolves", async () => {
         const { promise: gate, resolve } = Promise.withResolvers<void>();
         let initialized = false;

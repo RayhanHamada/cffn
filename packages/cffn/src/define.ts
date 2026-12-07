@@ -51,6 +51,22 @@ export interface DoWebSocketHandlers<Ctx> {
 }
 
 /**
+ * Per-instance in-memory state.
+ *
+ * - A plain value (recommended: an object) is deep-cloned with
+ *   `structuredClone` for every instance, so instances never share mutable
+ *   state. It must be structured-cloneable: no functions, class instances,
+ *   or host objects.
+ * - A factory `(ctx, env) => Memory` is called once per instance and may build
+ *   anything, including functions, classes, or `WeakMap`s.
+ *
+ * Either form is discarded when the instance is evicted or hibernates.
+ */
+export type DoMemory<Env, Memory> =
+    | Memory
+    | ((ctx: DurableObjectState, env: Env) => Memory);
+
+/**
  * A functional Durable Object definition.
  *
  * `methods` may be a plain object, or a factory receiving a context-bound
@@ -65,8 +81,8 @@ export interface DoDefinition<
     readonly methods:
         | Methods
         | ((rpc: BoundRpc<DoContext<Env, Memory>>) => Methods);
-    /** Creates per-instance in-memory state. */
-    readonly memory?: (ctx: DurableObjectState, env: Env) => Memory;
+    /** Creates per-instance in-memory state. See {@link DoMemory}. */
+    readonly memory?: DoMemory<Env, Memory>;
     /**
      * Runs inside `ctx.blockConcurrencyWhile(...)` before any RPC, alarm,
      * fetch, or WebSocket event is handled.
@@ -151,7 +167,7 @@ export type ClassMethods<Class> =
 export interface DefineBuilder<Env> {
     <Memory, const Methods extends DoMethods<DoContext<Env, Memory>>>(
         definition: DoDefinition<Env, Memory, Methods> & {
-            readonly memory: (ctx: DurableObjectState, env: Env) => Memory;
+            readonly memory: DoMemory<Env, Memory>;
         }
     ): DoClass<Env, Memory, Methods>;
     <const Methods extends DoMethods<DoContext<Env, undefined>>>(
@@ -160,6 +176,37 @@ export interface DefineBuilder<Env> {
         }
     ): DoClass<Env, undefined, Methods>;
 }
+
+/**
+ * Resolves a definition's `memory` source for one instance.
+ *
+ * Value sources are deep-cloned per instance so separate instances in the same
+ * isolate cannot share mutable state.
+ */
+export const resolveMemory = <Env, Memory>(
+    source: DoMemory<Env, Memory> | undefined,
+    ctx: DurableObjectState,
+    env: Env
+): Memory => {
+    if (source === undefined) {
+        return undefined as Memory;
+    }
+
+    if (typeof source === "function") {
+        const factory = source as (ctx: DurableObjectState, env: Env) => Memory;
+
+        return factory(ctx, env);
+    }
+
+    try {
+        return structuredClone(source);
+    } catch (error) {
+        throw new Error(
+            "cffn: `memory` was given as a value but is not structured-cloneable. Use a factory instead: `memory: (ctx, env) => ({...})`.",
+            { cause: error }
+        );
+    }
+};
 
 const RESERVED_METHOD_NAMES: Readonly<Record<string, boolean>> = {
     alarm: true,
@@ -211,7 +258,21 @@ const compile = <
     const methods = resolveMethods(definition.methods);
     assertValidMethodNames(Object.keys(methods));
 
-    const memoryFactory = definition.memory;
+    const memorySource = definition.memory;
+
+    if (typeof memorySource !== "function" && memorySource !== undefined) {
+        // Fail at module load rather than on first construction for templates
+        // that could never be cloned per instance.
+        try {
+            structuredClone(memorySource);
+        } catch (error) {
+            throw new Error(
+                "cffn: `memory` was given as a value but is not structured-cloneable. Use a factory instead: `memory: (ctx, env) => ({...})`.",
+                { cause: error }
+            );
+        }
+    }
+
     const initHandler = definition.init ?? definition.setup;
     const alarmHandler = definition.alarm;
     const fetchHandler = definition.fetch;
@@ -222,11 +283,7 @@ const compile = <
         constructor(ctx: DurableObjectState, env: Env) {
             super(ctx, env);
 
-            // The no-factory builder overload supplies `undefined` as Memory.
-            const memory =
-                memoryFactory === undefined
-                    ? (undefined as Memory)
-                    : memoryFactory(ctx, env);
+            const memory = resolveMemory(memorySource, ctx, env);
 
             const doCtx: DoContext<Env, Memory> = {
                 ctx,
@@ -417,7 +474,7 @@ export interface DefineDurableObject {
      *
      * ```ts
      * export const Counter = defineDurableObject({
-     *   memory: () => ({ hits: 0 }),
+     *   memory: { hits: 0 },
      *   methods: {
      *     hit(doCtx) {
      *       doCtx.memory.hits++;
@@ -459,7 +516,7 @@ const defineDurableObjectImpl = (definition?: unknown): unknown => {
  * interface Env { COUNTER: DurableObjectNamespace; }
  *
  * export const Counter = defineDurableObject<Env>()({
- *   memory: () => ({ hits: 0 }),
+ *   memory: { hits: 0 },
  *   methods: {
  *     hit(doCtx) {
  *       doCtx.memory.hits++;

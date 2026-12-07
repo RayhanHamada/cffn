@@ -18,6 +18,7 @@ export {
     type DoContext,
     type DoDefinition,
     type DoInstance,
+    type DoMemory,
     type DoWebSocketHandlers,
     defineDurableObject,
 } from "./define.ts";

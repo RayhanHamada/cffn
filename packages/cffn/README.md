@@ -8,7 +8,7 @@ Instead of hand-writing a `DurableObject` subclass, describe the object as a pla
 import { defineDurableObject } from "cffn";
 
 export const Counter = defineDurableObject<Env>()({
-    memory: () => ({ hits: 0 }),
+    memory: { hits: 0 },
     methods: {
         increment(doCtx, by: number) {
             doCtx.memory.hits += by;
@@ -87,8 +87,10 @@ const parseAddArgs = withSchema((args) => {
 });
 
 export const Counter = defineDurableObject<Env>()({
-    // Per active instance. Lost on eviction/hibernation.
-    memory: (): CounterMemory => ({ hits: 0 }),
+    // Per active instance: cloned for each new instance, lost on
+    // eviction/hibernation. A factory `(ctx, env) => Memory` is also accepted
+    // for non-cloneable state.
+    memory: { hits: 0 } satisfies CounterMemory,
 
     // Runs once inside ctx.blockConcurrencyWhile(...) per construction.
     init: (doCtx) => {
@@ -235,7 +237,7 @@ Returns a builder. `defineDurableObject({...})` is also accepted as a direct for
 | Field | Description |
 | --- | --- |
 | `methods` | Map of RPC handlers `(doCtx, ...args) => result`, or a factory `(rpc) => ({...})`. |
-| `memory` | `(ctx, env) => Memory`; per-instance in-memory state. |
+| `memory` | Per-instance in-memory state: a plain value (cloned per instance) or a `(ctx, env) => Memory` factory. |
 | `init` / `setup` | Runs inside `ctx.blockConcurrencyWhile(...)` before any event. `setup` is an alias; `init` wins. |
 | `alarm` | `(doCtx, alarmInfo?) => void \| Promise<void>`. |
 | `fetch` | `(doCtx, request) => Response \| Promise<Response>`. |
@@ -254,6 +256,39 @@ interface DoContext<Env, Memory> {
 ```
 
 The generated instance exposes each method as `(...args) => Promise<Awaited<Result>>`. The `doCtx` argument is injected; RPC callers never pass it.
+
+#### `memory`: value or factory
+
+A plain value is deep-cloned with `structuredClone` for every instance, so instances in the same isolate never share mutating state:
+
+```ts
+const Counter = defineDurableObject<Env>()({
+    memory: { hits: 0, recent: [] as number[] },
+    methods: {
+        hit(doCtx) {
+            doCtx.memory.recent.push(++doCtx.memory.hits);
+            return doCtx.memory.hits;
+        },
+    },
+});
+```
+
+Use the factory form when state needs non-cloneable values (functions, `WeakMap`, class instances) or depends on `env`:
+
+```ts
+const Session = defineDurableObject<Env>()({
+    memory: (ctx, env) => ({
+        id: ctx.id.toString(),
+        greeting: env.GREETING,
+        cache: new WeakMap<object, string>(),
+        log: (line: string) => console.log(line),
+    }),
+});
+```
+
+A value that cannot be structured-cloned fails at definition time with a message pointing at the factory form. Because a function is always read as a factory, wrap a function you want stored in memory in a factory that returns it: `memory: () => ({ log: (line: string) => console.log(line) })`.
+
+Both forms reset when the instance is evicted or hibernates; persist durable state in `doCtx.storage`.
 
 ### `rpc(handler, ...enhancers)`
 
@@ -315,7 +350,7 @@ For full contextual typing of `doCtx` inside wrapped handlers, use the methods f
 
 ```ts
 const Counter = defineDurableObject<Env>()({
-    memory: () => ({ value: 0 }),
+    memory: { value: 0 },
     methods: (rpc) => ({
         add: rpc((doCtx, a: number, b: number) => {
             doCtx.memory.value = a + b;

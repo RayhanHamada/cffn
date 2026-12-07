@@ -60,6 +60,42 @@ describe(defineDurableObject, () => {
         expect(info.hasStorage).toBeTruthy();
     });
 
+    it("accepts a plain object for memory and clones it per instance", async () => {
+        const Template = defineDurableObject<TestEnv>()({
+            memory: { hits: 0, tags: [] as string[] },
+            methods: {
+                hit(doCtx) {
+                    doCtx.memory.hits += 1;
+                    doCtx.memory.tags.push("hit");
+
+                    return doCtx.memory;
+                },
+            },
+        });
+
+        const first = new Template(state(), env);
+        const second = new Template(state(), env);
+
+        await expect(first.hit()).resolves.toStrictEqual({
+            hits: 1,
+            tags: ["hit"],
+        });
+        await expect(second.hit()).resolves.toStrictEqual({
+            hits: 1,
+            tags: ["hit"],
+        });
+    });
+
+    it("rejects non-cloneable memory values with a factory hint", () => {
+        expect(() =>
+            defineDurableObject<TestEnv>()({
+                // Functions are not structured-cloneable.
+                memory: { fn: () => 1 },
+                methods: {},
+            })
+        ).toThrow(/not structured-cloneable/u);
+    });
+
     it("keeps memory scoped to one instance", async () => {
         const first = new Counter(state(), env);
         const second = new Counter(state(), env);

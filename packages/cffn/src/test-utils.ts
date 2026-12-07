@@ -1,10 +1,11 @@
-import type {
-    AnyDoClass,
-    ClassEnv,
-    ClassMemory,
-    ClassMethods,
-    DoContext,
-    DoDefinition,
+import {
+    type AnyDoClass,
+    type ClassEnv,
+    type ClassMemory,
+    type ClassMethods,
+    type DoContext,
+    type DoDefinition,
+    resolveMemory,
 } from "./define.ts";
 import { DO_DEFINITION, resolveMethods, runRpc } from "./rpc.ts";
 import type { DoMethodEntry, DoMethods, RpcDefinition } from "./rpc.ts";
@@ -370,15 +371,9 @@ const createTestDoCtxImpl = (
 
     const env = optionEnv ?? {};
 
-    let memory: unknown;
-
-    if (Object.hasOwn(options, "memory")) {
-        memory = optionMemory;
-    } else if (definition.memory === undefined) {
-        memory = undefined;
-    } else {
-        memory = definition.memory(state, env);
-    }
+    const memory = Object.hasOwn(options, "memory")
+        ? optionMemory
+        : resolveMemory(definition.memory, state, env as unknown);
 
     const doCtx: DoContext<unknown, unknown> = {
         ctx: state,

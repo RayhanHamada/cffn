@@ -8,11 +8,15 @@ import react from "ultracite/oxlint/react";
 import shadcn from "ultracite/oxlint/shadcn";
 import tanstack from "ultracite/oxlint/tanstack";
 import vitest from "ultracite/oxlint/vitest";
-import { defineConfig } from "vite-plus";
+import { defineProject } from "vite-plus";
 
-const ADDITIONAL_IGNORE_PATTERNS: string[] = [];
+const ADDITIONAL_IGNORE_PATTERNS: string[] = ["**/*.md"];
 
-export default defineConfig({
+export default defineProject({
+    test: {
+        projects: ["packages/*"],
+    },
+
     staged: {
         "*": "vp check --fix",
     },
