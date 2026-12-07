@@ -172,19 +172,59 @@ export default {
 };
 ```
 
-### Wrangler configuration
+### Cloudflare CLI (`cf`) configuration
 
-```toml
-[[durable_objects.bindings]]
-name = "COUNTER"
-class_name = "Counter"
+This project uses Cloudflare's `cf` CLI. Configuration lives in a typed `cloudflare.config.ts` that declares the Worker, its Durable Object export, and the namespace binding:
 
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["Counter"]
+```ts
+// cloudflare.config.ts
+import { bindings, defineConfig, exports } from "cf/config";
+
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+export default defineConfig({
+    worker: {
+        name: "counter-worker",
+        entrypoint,
+        compatibilityDate: "2026-12-07",
+        exports: {
+            Counter: exports.durableObject({ storage: "sqlite" }),
+        },
+        env: {
+            COUNTER: bindings.durableObject({
+                worker: "counter-worker",
+                exportName: "Counter",
+            }),
+        },
+    },
+});
 ```
 
-`class_name` must match the exported binding name. The compiled value is a class, so `export const Counter = defineDurableObject(...)` works like a class declaration for bindings.
+`entrypoint` is the module namespace, imported with the `cf-worker` attribute, so `cf` sees the exported `Counter` class. A plain path such as `entrypoint: "./src/index.ts"` also works, but then the module's exports are not checked against `worker.exports`.
+
+```bash
+cf dev          # local development
+cf build        # production build
+cf deploy       # build and deploy
+cf workers types  # generate .cloudflare/types/index.d.ts
+```
+
+`exportName` must match the exported class name from the Worker module. `worker` is the name of the Worker that defines the class; use the same name here for a self-binding. Under `worker.exports`, `exports.durableObject()` declares the class once with its storage engine. `storage: "sqlite"` is recommended for new classes; classes that already exist keep their engine (`"sqlite"` or `"legacy-kv"`).
+
+`cf workers types` (and the Cloudflare Vite plugin during `cf dev`/`cf build`) writes binding types to `.cloudflare/types/index.d.ts`. Prefer those generated types over a hand-written `Env`, and include the directory in `tsconfig.json`:
+
+```json
+{
+    "include": ["src", "cloudflare.config.ts", ".cloudflare/types"]
+}
+```
+
+Other details:
+
+- `cf` supports Node.js only for loading `cloudflare.config.ts`; it fails under Bun.
+- `cf dev`, `cf build`, and `cf deploy` default to `development` and `production` modes when the Vite bundler is detected; pass `--mode <NAME>` for other modes.
+- `cf deploy --dry-run` prints the bindings it would upload without contacting the API, which is a quick way to confirm the namespace binding resolves.
+- Migrating an existing project: run `cf migrate`, then resolve its Durable Object follow-ups by declaring each live class under `worker.exports`. Do not copy a migration history that has already been applied.
 
 ## API
 

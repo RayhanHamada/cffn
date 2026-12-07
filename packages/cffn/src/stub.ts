@@ -43,7 +43,7 @@ export type DoStub<Instance> = Instance extends {
 /**
  * The subset of `DurableObjectNamespace` used by {@link getDoStub}.
  *
- * This accepts both strongly-typed and `wrangler`-generated (untyped)
+ * This accepts both strongly-typed and `cf workers types`-generated (untyped)
  * namespaces.
  */
 export interface DurableObjectNamespaceLike {
