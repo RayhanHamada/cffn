@@ -6,29 +6,13 @@ description: Install cffn, declare a Durable Object, and run it locally with the
 <Steps>
     <Step>
 
-## Prerequisites
-
-- Node.js 22.18 or newer
-- A Cloudflare account for deploying (local development needs none)
-- The [`cf` CLI](https://developers.cloudflare.com/workers/) for builds and deploys
-
-<Callout title="Why cf and not wrangler?">
-    The `cf` CLI reads a typed `cloudflare.config.ts` instead of
-    `wrangler.toml`, so the Worker's exports, bindings, and Durable Object
-    storage engines are checked by TypeScript. The examples in these docs use
-    `cf`.
-</Callout>
-
-    </Step>
-    <Step>
-
 ## Install
 
 ```bash
 npm install cffn
 ```
 
-Add the Workers runtime types. cffn imports `DurableObject` from `cloudflare:workers`, so the module declaration has to be available:
+cffn imports `DurableObject` from `cloudflare:workers`. If you use the `cf` CLI, the generated `.cloudflare/types` declares that module and every binding. Otherwise add the runtime types yourself:
 
 ```json title="tsconfig.json"
 {
@@ -37,8 +21,6 @@ Add the Workers runtime types. cffn imports `DurableObject` from `cloudflare:wor
     }
 }
 ```
-
-Set a compatibility date on or after `2024-04-03` to opt into JavaScript-native RPC.
 
     </Step>
     <Step>
@@ -61,14 +43,14 @@ export const Counter = defineDurableObject({
 });
 ```
 
-`vars` holds per-instance state that is cheap to rebuild. Persist anything that must survive eviction in `doCtx.storage`.
+`vars` is cheap per-instance state, rebuilt on every construction. Anything that must survive eviction belongs in `doCtx.storage`.
 
     </Step>
     <Step>
 
 ## Export it from the Worker
 
-Durable Object classes are found by export name, so the compiled class has to be a module export. `getDoStub` turns the binding into a typed client and injects `doCtx` for you.
+The runtime finds Durable Object classes by export name, so the compiled class must be a module export.
 
 ```ts title="src/index.ts"
 import { getDoStub } from "cffn";
@@ -87,10 +69,9 @@ export default {
 };
 ```
 
-<Callout title="Export the class itself">
-    cffn attaches RPC wrappers to the compiled class prototype. Export the value
-    returned by `defineDurableObject` directly; do not wrap it or copy methods
-    off the prototype.
+<Callout title="Export the returned value">
+    RPC wrappers live on the compiled class prototype. Export the value
+    `defineDurableObject` returns; do not wrap it or copy methods off it.
 </Callout>
 
     </Step>
@@ -121,9 +102,9 @@ export default defineConfig({
 });
 ```
 
-`entrypoint` is the module namespace imported with the `cf-worker` attribute, so `cf` checks the module's exports against `worker.exports`. A plain path also works, but skips that check.
+`exports.durableObject()` declares the class and its storage engine. `exportName` must match the exported class name, and `worker` names the Worker that defines it — use the same name for a self-binding.
 
-`exportName` must match the exported class name. `worker` is the Worker that defines the class; use the same name for a self-binding.
+Importing the entrypoint with `{ type: "cf-worker" }` lets `cf` check the module's exports against `worker.exports`. A plain string path works too, without that check.
 
     </Step>
     <Step>
@@ -136,7 +117,7 @@ cf build          # production build
 cf workers types  # regenerate .cloudflare/types/index.d.ts
 ```
 
-Include the generated types so `Env` picks up the bindings:
+Include the generated types in `tsconfig.json`:
 
 ```json title="tsconfig.json"
 {
@@ -144,7 +125,11 @@ Include the generated types so `Env` picks up the bindings:
 }
 ```
 
-`cf workers types` (and `cf dev`/`cf build`) writes `.cloudflare/types/index.d.ts`. Prefer it over a hand-written `Env`; the generated `Cloudflare.Env` flows into every cffn handler by default.
+`cf dev`, `cf build`, and `cf workers types` all write `.cloudflare/types/index.d.ts`. Its `Cloudflare.Env` flows into every cffn handler by default, so you rarely need a hand-written `Env`.
+
+<Callout type="warn" title="cf needs Node.js">
+    Loading `cloudflare.config.ts` fails under Bun. Run `cf` with Node.js.
+</Callout>
 
     </Step>
 
@@ -156,25 +141,19 @@ Include the generated types so `Env` picks up the bindings:
 curl "http://localhost:5173/?name=alice"
 ```
 
-The first request creates the Durable Object for `alice`, runs `vars` and `init`, then calls `increment`.
+The first request constructs the object for `alice`, runs `vars` and `init`, then calls `increment`.
 
 ## Next steps
 
 <Cards>
     <Card
         title="Durable Objects guide"
-        description="State, lifecycle hooks, alarms, WebSockets, typed stubs, and the test harness."
+        description="vars, methods, lifecycle hooks, alarms, WebSockets, typed stubs, and the test harness."
         href="/docs/durable-objects"
     />
     <Card
         title="Workflows guide"
-        description="Steps, retries, rollbacks, lifecycle hooks, and typed clients."
+        description="Steps, retries, lifecycle hooks, typed clients, and replay."
         href="/docs/workflows"
     />
 </Cards>
-
-<Callout type="warn" title="Watch for">
-- `cf` loads `cloudflare.config.ts` with Node.js only; it fails under Bun.
-- `cf dev`, `cf build`, and `cf deploy` default to `development`/`production` modes when the Vite bundler is detected. Pass `--mode <NAME>` for other modes.
-- Migrating an existing project? Run `cf migrate`, then declare each live class under `worker.exports`. Do not copy an already-applied migration history.
-</Callout>

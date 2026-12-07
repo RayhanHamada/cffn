@@ -408,9 +408,10 @@ const StubShowcase = () => (
                     The caller sees types, not plumbing.
                 </h2>
                 <p className="text-fd-muted-foreground mt-3">
-                    getDoStub and getWorkflowStub read the compiled class, strip
-                    doCtx, and carry results through Awaited. The binding is
-                    returned unchanged — no wrapper, no proxy, no lost identity.
+                    getDoStub resolves the target and returns the namespace
+                    stub; getWorkflowStub returns the binding itself. Both read
+                    the compiled class, strip doCtx, and carry results through
+                    Awaited — no proxy, no lost identity.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
                     <Link
