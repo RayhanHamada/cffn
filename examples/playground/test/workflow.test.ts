@@ -1,7 +1,10 @@
+import type { WorkflowStubInstance } from "cffn";
+import { getWorkflowStub } from "cffn";
 import { introspectWorkflowInstance } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 
+import { OrderWorkflow } from "../src/order-workflow.ts";
 import type { OrderOutput, OrderParams } from "../src/order-workflow.ts";
 
 describe("order workflow", () => {
@@ -16,6 +19,29 @@ describe("order workflow", () => {
 
         expect(workflow).toBe(env.ORDER_WORKFLOW);
         expect(output).toBeInstanceOf(Promise);
+    });
+
+    it("types create and status through getWorkflowStub", async () => {
+        const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+        const id = `stub-${crypto.randomUUID()}`;
+
+        expectTypeOf(orders.create).toEqualTypeOf<
+            (
+                options?: WorkflowInstanceCreateOptions<OrderParams>
+            ) => Promise<WorkflowStubInstance<OrderOutput>>
+        >();
+
+        const created = await orders.create({
+            id,
+            params: { orderId: id, amount: 5 },
+        });
+
+        expect(created.id).toBe(id);
+
+        const { status, output } = await created.status();
+
+        expect(["queued", "running", "complete"]).toContain(status);
+        expectTypeOf(output).toEqualTypeOf<OrderOutput | undefined>();
     });
 
     it("runs the cffn-defined steps and returns the output", async () => {

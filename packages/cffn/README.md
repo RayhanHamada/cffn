@@ -536,6 +536,29 @@ interface WorkflowRunContext<Env, Params, Steps> extends WorkflowContext<Env, Pa
 
 Named steps are executed through the native `step.do(...)`, so retries, timeouts, replay caching, and rollbacks keep working. Use `wf.runStep("load order-1", "load", id)` when one step definition must run under dynamic, deterministic names (for example one call per payload entry).
 
+### `getWorkflowStub(workflowClass, binding)` and `getWorkflowStub(binding)`
+
+Wrap a Workflow binding to type the whole client surface from the compiled class:
+
+```ts
+import { getWorkflowStub } from "cffn";
+
+const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+
+const instance = await orders.create({
+    id: "order-1",
+    params: { orderId: "order-1", amount: 25 }, // checked against OrderParams
+});
+
+const { output } = await instance.status(); // OrderOutput | undefined
+```
+
+`create`, `createBatch`, and `get` return `WorkflowStubInstance<Output>`, whose `status()` has `output?: Output` instead of `output?: unknown`. The binding already carries `Params` when it is generated from the Worker config; the class form additionally types the output and works with an untyped binding. Without the class, `getWorkflowStub(binding)` infers `Params` and leaves `Output` as `unknown`.
+
+The getter returns the binding unchanged: it is a type-level assertion, not a wrapper, so identity and `this` behavior are preserved. Instance IDs are not resolved eagerly; use `create`, `get`, or `createBatch` on the returned client. Point the getter at the binding declared for that workflow class: nothing at runtime can verify the pairing.
+
+`WorkflowStub` also exposes the runtime `deleteBatch(ids)`, and both `createBatch` forms (object options and the deprecated instance array) are typed with `Params`.
+
 ### Testing Workflows
 
 `@cloudflare/vitest-plugin` exposes `introspectWorkflowInstance` to drive a real instance:

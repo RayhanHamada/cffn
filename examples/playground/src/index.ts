@@ -1,6 +1,7 @@
-import { getDoStub } from "cffn";
+import { getDoStub, getWorkflowStub } from "cffn";
 
 import { Counter } from "./counter.ts";
+import { OrderWorkflow } from "./order-workflow.ts";
 
 export { BareCounter } from "./bare.ts";
 
@@ -68,6 +69,8 @@ const handleBare = async (
 };
 
 const handleWorkflow = async (request: Request, url: URL, env: Env) => {
+    const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+
     if (url.pathname === "/workflow" && request.method === "POST") {
         const orderId = url.searchParams.get("orderId") ?? crypto.randomUUID();
         const amount = Number(url.searchParams.get("amount") ?? "1");
@@ -79,7 +82,7 @@ const handleWorkflow = async (request: Request, url: URL, env: Env) => {
             );
         }
 
-        const instance = await env.ORDER_WORKFLOW.create({
+        const instance = await orders.create({
             id: orderId,
             params: { orderId, amount },
         });
@@ -95,9 +98,10 @@ const handleWorkflow = async (request: Request, url: URL, env: Env) => {
     }
 
     const id = url.pathname.slice("/workflow/".length);
-    const instance = await env.ORDER_WORKFLOW.get(id);
+    const instance = await orders.get(id);
+    const { status, output } = await instance.status();
 
-    return Response.json({ id, status: await instance.status() });
+    return Response.json({ id, status, output });
 };
 
 const handleCffn = async (

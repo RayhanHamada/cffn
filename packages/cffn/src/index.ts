@@ -76,3 +76,13 @@ export {
     type WorkflowSteps,
     defineWorkflow,
 } from "./workflow.ts";
+
+export {
+    type GetWorkflowStub,
+    type WorkflowStub,
+    type WorkflowStubBatchCreateResult,
+    type WorkflowStubCreateBatch,
+    type WorkflowStubInstance,
+    type WorkflowStubStatus,
+    getWorkflowStub,
+} from "./workflow-stub.ts";
