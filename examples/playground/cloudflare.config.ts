@@ -11,7 +11,6 @@ export default defineConfig({
             Counter: exports.durableObject({ storage: "sqlite" }),
         },
         env: {
-            GREETING: bindings.text("Hello"),
             COUNTER: bindings.durableObject({
                 worker: "playground",
                 exportName: "Counter",

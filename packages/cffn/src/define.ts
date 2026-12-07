@@ -9,7 +9,7 @@ import {
 } from "./rpc.ts";
 
 /** The per-instance context passed to every handler in a definition. */
-export interface DoContext<Env, Memory> {
+export interface DoContext<Env, Vars> {
     /** The underlying Cloudflare Durable Object state. */
     readonly ctx: DurableObjectState;
     /** The Worker environment bindings for this instance. */
@@ -19,12 +19,12 @@ export interface DoContext<Env, Memory> {
     /** The transactional storage handle (`ctx.storage`). */
     readonly storage: DurableObjectStorage;
     /**
-     * Per-instance memory created by the definition's `memory` factory.
+     * Per-instance vars created by the definition's `vars` factory.
      *
      * This value is lost when the instance is evicted or hibernates. Persist
      * anything that must survive in `storage`.
      */
-    readonly memory: Memory;
+    readonly vars: Vars;
 }
 
 /** WebSocket event handlers for hibernatable WebSockets. */
@@ -49,57 +49,57 @@ export interface DoWebSocketHandlers<Ctx> {
 }
 
 /**
- * Per-instance in-memory state.
+ * Per-instance state, recreated for every instance.
  *
  * - A plain value (recommended: an object) is deep-cloned with
  *   `structuredClone` for every instance, so instances never share mutable
  *   state. It must be structured-cloneable: no functions, class instances,
  *   or host objects.
- * - A factory `(ctx, env) => Memory` is called once per instance and may build
+ * - A factory `(ctx, env) => Vars` is called once per instance and may build
  *   anything, including functions, classes, or `WeakMap`s.
  *
  * Either form is discarded when the instance is evicted or hibernates.
  */
-export type DoMemory<Env, Memory> =
-    | Memory
-    | ((ctx: DurableObjectState, env: Env) => Memory);
+export type DoVars<Env, Vars> =
+    | Vars
+    | ((ctx: DurableObjectState, env: Env) => Vars);
 
 /** A functional Durable Object definition. */
 export interface DoDefinition<
     Env,
-    Memory,
-    Methods extends DoMethods<DoContext<Env, Memory>>,
+    Vars,
+    Methods extends DoMethods<DoContext<Env, Vars>>,
 > {
     readonly methods: Methods;
-    /** Creates per-instance in-memory state. See {@link DoMemory}. */
-    readonly memory?: DoMemory<Env, Memory>;
+    /** Creates per-instance state. See {@link DoVars}. */
+    readonly vars?: DoVars<Env, Vars>;
     /**
      * Runs inside `ctx.blockConcurrencyWhile(...)` before any RPC, alarm,
      * fetch, or WebSocket event is handled.
      */
-    readonly init?: (doCtx: DoContext<Env, Memory>) => void | Promise<void>;
+    readonly init?: (doCtx: DoContext<Env, Vars>) => void | Promise<void>;
     /** Alias for {@link init}; `init` wins when both are provided. */
-    readonly setup?: (doCtx: DoContext<Env, Memory>) => void | Promise<void>;
+    readonly setup?: (doCtx: DoContext<Env, Vars>) => void | Promise<void>;
     /** Handles scheduled alarms. */
     readonly alarm?: (
-        doCtx: DoContext<Env, Memory>,
+        doCtx: DoContext<Env, Vars>,
         alarmInfo: AlarmInvocationInfo | undefined
     ) => void | Promise<void>;
     /** Handles HTTP requests sent to `stub.fetch(...)`. */
     readonly fetch?: (
-        doCtx: DoContext<Env, Memory>,
+        doCtx: DoContext<Env, Vars>,
         request: Request
     ) => Response | Promise<Response>;
     /** Handles hibernatable WebSocket events. */
-    readonly websocket?: DoWebSocketHandlers<DoContext<Env, Memory>>;
+    readonly websocket?: DoWebSocketHandlers<DoContext<Env, Vars>>;
 }
 
 /** The definition stored on a compiled class. */
 export type CompiledDoDefinition<
     Env,
-    Memory,
-    Methods extends DoMethods<DoContext<Env, Memory>>,
-> = Omit<DoDefinition<Env, Memory, Methods>, "methods"> & {
+    Vars,
+    Methods extends DoMethods<DoContext<Env, Vars>>,
+> = Omit<DoDefinition<Env, Vars, Methods>, "methods"> & {
     readonly methods: Methods;
 };
 
@@ -113,16 +113,16 @@ export type DoInstance<Env, Methods> = DurableObject<Env> &
  * A compiled Durable Object class accepted by the Workers binding boundary.
  *
  * The class is decorated with a phantom definition marker so helpers can
- * recover its environment, memory, and method types from the value.
+ * recover its environment, vars, and method types from the value.
  */
 export interface DoClass<
     Env,
-    Memory,
-    Methods extends DoMethods<DoContext<Env, Memory>>,
+    Vars,
+    Methods extends DoMethods<DoContext<Env, Vars>>,
 > {
     new (ctx: DurableObjectState, env: Env): DoInstance<Env, Methods>;
     readonly prototype: DoInstance<Env, Methods>;
-    readonly [DO_DEFINITION]?: CompiledDoDefinition<Env, Memory, Methods>;
+    readonly [DO_DEFINITION]?: CompiledDoDefinition<Env, Vars, Methods>;
 }
 
 /** A compiled class with its concrete parameters erased for generic helpers. */
@@ -134,53 +134,37 @@ export interface AnyDoClass {
 
 /** Extracts the environment type from a compiled Durable Object class. */
 export type ClassEnv<Class> =
-    Class extends DoClass<infer Env, infer _Memory, infer _Methods>
-        ? Env
-        : never;
+    Class extends DoClass<infer Env, infer _Vars, infer _Methods> ? Env : never;
 
-/** Extracts the memory type from a compiled Durable Object class. */
-export type ClassMemory<Class> =
-    Class extends DoClass<infer _Env, infer Memory, infer _Methods>
-        ? Memory
+/** Extracts the vars type from a compiled Durable Object class. */
+export type ClassVars<Class> =
+    Class extends DoClass<infer _Env, infer Vars, infer _Methods>
+        ? Vars
         : never;
 
 /** Extracts the methods map from a compiled Durable Object class. */
 export type ClassMethods<Class> =
-    Class extends DoClass<infer _Env, infer _Memory, infer Methods>
+    Class extends DoClass<infer _Env, infer _Vars, infer Methods>
         ? Methods
         : never;
 
-/** The curried builder returned by {@link defineDurableObject}. */
-export interface DefineBuilder<Env> {
-    <Memory, const Methods extends DoMethods<DoContext<Env, Memory>>>(
-        definition: DoDefinition<Env, Memory, Methods> & {
-            readonly memory: DoMemory<Env, Memory>;
-        }
-    ): DoClass<Env, Memory, Methods>;
-    <const Methods extends DoMethods<DoContext<Env, undefined>>>(
-        definition: DoDefinition<Env, undefined, Methods> & {
-            readonly memory?: undefined;
-        }
-    ): DoClass<Env, undefined, Methods>;
-}
-
 /**
- * Resolves a definition's `memory` source for one instance.
+ * Resolves a definition's `vars` source for one instance.
  *
  * Value sources are deep-cloned per instance so separate instances in the same
  * isolate cannot share mutable state.
  */
-export const resolveMemory = <Env, Memory>(
-    source: DoMemory<Env, Memory> | undefined,
+export const resolveVars = <Env, Vars>(
+    source: DoVars<Env, Vars> | undefined,
     ctx: DurableObjectState,
     env: Env
-): Memory => {
+): Vars => {
     if (source === undefined) {
-        return undefined as Memory;
+        return undefined as Vars;
     }
 
     if (typeof source === "function") {
-        const factory = source as (ctx: DurableObjectState, env: Env) => Memory;
+        const factory = source as (ctx: DurableObjectState, env: Env) => Vars;
 
         return factory(ctx, env);
     }
@@ -189,7 +173,7 @@ export const resolveMemory = <Env, Memory>(
         return structuredClone(source);
     } catch (error) {
         throw new Error(
-            "cffn: `memory` was given as a value but is not structured-cloneable. Use a factory instead: `memory: (ctx, env) => ({...})`.",
+            "cffn: `vars` was given as a value but is not structured-cloneable. Use a factory instead: `vars: (ctx, env) => ({...})`.",
             { cause: error }
         );
     }
@@ -230,31 +214,27 @@ const assertValidMethodNames = (names: readonly string[]): void => {
     }
 };
 
-interface RuntimeState<Env, Memory> {
-    readonly doCtx: DoContext<Env, Memory>;
+interface RuntimeState<Env, Vars> {
+    readonly doCtx: DoContext<Env, Vars>;
     readonly ready: Promise<void>;
 }
 
-const compile = <
-    Env,
-    Memory,
-    Methods extends DoMethods<DoContext<Env, Memory>>,
->(
-    definition: DoDefinition<Env, Memory, Methods>
-): DoClass<Env, Memory, Methods> => {
+const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
+    definition: DoDefinition<Env, Vars, Methods>
+): DoClass<Env, Vars, Methods> => {
     const { methods } = definition;
     assertValidMethodNames(Object.keys(methods));
 
-    const memorySource = definition.memory;
+    const varsSource = definition.vars;
 
-    if (typeof memorySource !== "function" && memorySource !== undefined) {
+    if (typeof varsSource !== "function" && varsSource !== undefined) {
         // Fail at module load rather than on first construction for templates
         // that could never be cloned per instance.
         try {
-            structuredClone(memorySource);
+            structuredClone(varsSource);
         } catch (error) {
             throw new Error(
-                "cffn: `memory` was given as a value but is not structured-cloneable. Use a factory instead: `memory: (ctx, env) => ({...})`.",
+                "cffn: `vars` was given as a value but is not structured-cloneable. Use a factory instead: `vars: (ctx, env) => ({...})`.",
                 { cause: error }
             );
         }
@@ -264,20 +244,20 @@ const compile = <
     const alarmHandler = definition.alarm;
     const fetchHandler = definition.fetch;
     const websocketHandlers = definition.websocket;
-    const states = new WeakMap<object, RuntimeState<Env, Memory>>();
+    const states = new WeakMap<object, RuntimeState<Env, Vars>>();
 
     class CompiledDurableObject extends DurableObject<Env> {
         constructor(ctx: DurableObjectState, env: Env) {
             super(ctx, env);
 
-            const memory = resolveMemory(memorySource, ctx, env);
+            const vars = resolveVars(varsSource, ctx, env);
 
-            const doCtx: DoContext<Env, Memory> = {
+            const doCtx: DoContext<Env, Vars> = {
                 ctx,
                 env,
                 id: ctx.id,
                 storage: ctx.storage,
-                memory,
+                vars,
             };
 
             const ready = ctx.blockConcurrencyWhile(async () => {
@@ -295,7 +275,7 @@ const compile = <
         }
     }
 
-    const getState = (instance: object): RuntimeState<Env, Memory> => {
+    const getState = (instance: object): RuntimeState<Env, Vars> => {
         const state = states.get(instance);
 
         if (state === undefined) {
@@ -429,86 +409,59 @@ const compile = <
 
     Object.defineProperty(CompiledDurableObject, DO_DEFINITION, {
         configurable: true,
-        value: definition satisfies CompiledDoDefinition<Env, Memory, Methods>,
+        value: definition satisfies CompiledDoDefinition<Env, Vars, Methods>,
     });
 
-    return CompiledDurableObject as unknown as DoClass<Env, Memory, Methods>;
-};
-
-const createBuilder = <Env>(): DefineBuilder<Env> => {
-    const define = <Memory, Methods extends DoMethods<DoContext<Env, Memory>>>(
-        definition: DoDefinition<Env, Memory, Methods>
-    ): DoClass<Env, Memory, Methods> => compile(definition);
-
-    return define;
+    return CompiledDurableObject as unknown as DoClass<Env, Vars, Methods>;
 };
 
 /**
  * Call signatures for {@link defineDurableObject}.
  *
- * The curried form allows an explicit environment type. The direct form uses
- * `Cloudflare.Env` and infers memory and methods from the definition.
+ * Because TypeScript cannot partially infer type arguments, `Env` is inferred
+ * from the definition (for example an annotated handler context) and otherwise
+ * defaults to `Cloudflare.Env`.
  */
-export interface DefineDurableObject {
-    /** Creates a definition builder for an explicit environment type. */
-    <Env = Cloudflare.Env>(): DefineBuilder<Env>;
+export type DefineDurableObject = <
+    Env = Cloudflare.Env,
+    Vars = undefined,
+    const Methods extends DoMethods<DoContext<Env, Vars>> = DoMethods<
+        DoContext<Env, Vars>
+    >,
+>(
+    definition: DoDefinition<Env, Vars, Methods>
+) => DoClass<Env, Vars, Methods>;
 
-    /**
-     * Defines a Durable Object directly against `Cloudflare.Env`.
-     *
-     * ```ts
-     * export const Counter = defineDurableObject({
-     *   memory: { hits: 0 },
-     *   methods: {
-     *     hit(doCtx) {
-     *       doCtx.memory.hits++;
-     *       return doCtx.memory.hits;
-     *     },
-     *   },
-     * });
-     * ```
-     */
-    <
-        Env = Cloudflare.Env,
-        Memory = undefined,
-        const Methods extends DoMethods<DoContext<Env, Memory>> = DoMethods<
-            DoContext<Env, Memory>
-        >,
-    >(
-        definition: DoDefinition<Env, Memory, Methods>
-    ): DoClass<Env, Memory, Methods>;
-}
-
-const defineDurableObjectImpl = (definition?: unknown): unknown => {
-    if (definition === undefined) {
-        return createBuilder<unknown>();
-    }
-
-    return compile(
+const defineDurableObjectImpl = (definition: unknown): unknown =>
+    compile(
         definition as DoDefinition<
             unknown,
             unknown,
             DoMethods<DoContext<unknown, unknown>>
         >
     );
-};
 
 /**
  * Defines a Durable Object from a functional definition.
  *
  * ```ts
- * interface Env { COUNTER: DurableObjectNamespace; }
- *
- * export const Counter = defineDurableObject<Env>()({
- *   memory: { hits: 0 },
+ * export const Counter = defineDurableObject({
+ *   vars: { hits: 0 },
  *   methods: {
  *     hit(doCtx) {
- *       doCtx.memory.hits++;
- *       return doCtx.memory.hits;
+ *       doCtx.vars.hits++;
+ *       return doCtx.vars.hits;
  *     },
  *   },
  * });
  * ```
+ *
+ * `Env` defaults to `Cloudflare.Env`, so generated Worker binding types apply
+ * without a type argument. To use a different environment type, annotate a
+ * handler context (for example `init: (doCtx: DoContext<MyEnv, MyVars>) => ...`)
+ * or annotate both the `env` parameter and the return type of a `vars`
+ * factory. Passing only `Env` as a type argument is not supported by
+ * TypeScript's inference: the remaining generics fall back to their defaults.
  *
  * The returned class extends `DurableObject<Env>` and can be exported from a
  * Worker module as a Durable Object binding target.

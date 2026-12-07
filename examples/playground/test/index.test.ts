@@ -34,7 +34,6 @@ describe("playground worker", () => {
         await expect(state.json()).resolves.toMatchObject({
             name: "demo",
             state: {
-                greeting: "Hello",
                 hits: 2,
                 total: 2,
             },

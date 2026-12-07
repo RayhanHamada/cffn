@@ -1,23 +1,23 @@
 import {
     type AnyDoClass,
     type ClassEnv,
-    type ClassMemory,
+    type ClassVars,
     type ClassMethods,
     type DoContext,
     type DoDefinition,
-    resolveMemory,
+    resolveVars,
 } from "./define.ts";
 import { DO_DEFINITION, invokeMethod } from "./rpc.ts";
 import type { DoMethodEntry, DoMethods } from "./rpc.ts";
 
 /** Options for {@link createTestDoCtx}. */
-export interface TestDoCtxOptions<Env, Memory> {
+export interface TestDoCtxOptions<Env, Vars> {
     /** Environment bindings passed to handlers. Defaults to `{}`. */
     readonly env?: Env;
     /** A Durable Object ID or name. Defaults to `"test"`. */
     readonly id?: DurableObjectId | string;
-    /** Overrides the value produced by the definition's `memory` factory. */
-    readonly memory?: Memory;
+    /** Overrides the value produced by the definition's `vars` factory. */
+    readonly vars?: Vars;
     /** Overrides merged over the in-memory mock state. */
     readonly state?: Partial<DurableObjectState>;
 }
@@ -59,15 +59,15 @@ type MethodResult<Entry> = Entry extends (
  */
 export interface TestDoCtx<
     Env,
-    Memory,
-    Methods extends DoMethods<DoContext<Env, Memory>>,
+    Vars,
+    Methods extends DoMethods<DoContext<Env, Vars>>,
 > {
     /** The mock context handed to handlers. */
-    readonly doCtx: DoContext<Env, Memory>;
+    readonly doCtx: DoContext<Env, Vars>;
     /** The mock `DurableObjectState`. */
     readonly ctx: DurableObjectState;
     readonly env: Env;
-    readonly memory: Memory;
+    readonly vars: Vars;
     /** Resolves after `init`/`setup` completes; rejects if it throws. */
     readonly ready: Promise<void>;
     /** Invokes an RPC method by name, applying schema and middleware. */
@@ -88,10 +88,10 @@ export interface CreateTestDoCtx {
     /**
      * Creates a harness from a definition object.
      */
-    <Env, Memory, Methods extends DoMethods<DoContext<Env, Memory>>>(
-        definition: DoDefinition<Env, Memory, Methods>,
-        options?: TestDoCtxOptions<Env, Memory>
-    ): TestDoCtx<Env, Memory, Methods>;
+    <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
+        definition: DoDefinition<Env, Vars, Methods>,
+        options?: TestDoCtxOptions<Env, Vars>
+    ): TestDoCtx<Env, Vars, Methods>;
 
     /**
      * Creates a harness from a class returned by `defineDurableObject`.
@@ -103,8 +103,8 @@ export interface CreateTestDoCtx {
      */
     <Class extends AnyDoClass>(
         doClass: Class,
-        options?: TestDoCtxOptions<ClassEnv<Class>, ClassMemory<Class>>
-    ): TestDoCtx<ClassEnv<Class>, ClassMemory<Class>, ClassMethods<Class>>;
+        options?: TestDoCtxOptions<ClassEnv<Class>, ClassVars<Class>>
+    ): TestDoCtx<ClassEnv<Class>, ClassVars<Class>, ClassMethods<Class>>;
 }
 
 /** @internal */
@@ -348,7 +348,7 @@ const createTestDoCtxImpl = (
     const {
         env: optionEnv,
         id: optionId,
-        memory: optionMemory,
+        vars: optionVars,
         state: optionState,
     } = options;
 
@@ -371,16 +371,16 @@ const createTestDoCtxImpl = (
 
     const env = optionEnv ?? {};
 
-    const memory = Object.hasOwn(options, "memory")
-        ? optionMemory
-        : resolveMemory(definition.memory, state, env as unknown);
+    const vars = Object.hasOwn(options, "vars")
+        ? optionVars
+        : resolveVars(definition.vars, state, env as unknown);
 
     const doCtx: DoContext<unknown, unknown> = {
         ctx: state,
         env,
         id: state.id,
         storage: state.storage,
-        memory,
+        vars,
     };
 
     const initHandler = definition.init ?? definition.setup;
@@ -465,7 +465,7 @@ const createTestDoCtxImpl = (
         doCtx,
         ctx: state,
         env,
-        memory,
+        vars,
         ready,
         call,
         alarm,
@@ -481,7 +481,7 @@ const createTestDoCtxImpl = (
  * ```ts
  * const test = createTestDoCtx(Counter, { env: { GREETING: "hi" } });
  * await test.call("increment", 2);
- * expect(test.memory.count).toBe(2);
+ * expect(test.vars.count).toBe(2);
  * ```
  */
 export const createTestDoCtx =

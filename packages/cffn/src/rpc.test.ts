@@ -14,13 +14,13 @@ const env: TestEnv = { GREETING: "hello" };
 
 describe("method invocation", () => {
     it("calls a sync handler with doCtx and the caller arguments", async () => {
-        const Counter = defineDurableObject<TestEnv>()({
-            memory: () => ({ value: 0 }),
+        const Counter = defineDurableObject({
+            vars: () => ({ value: 0 }),
             methods: {
                 add(doCtx, a: number, b: number) {
-                    doCtx.memory.value = a + b;
+                    doCtx.vars.value = a + b;
 
-                    return doCtx.memory.value;
+                    return doCtx.vars.value;
                 },
             },
         });
@@ -28,11 +28,11 @@ describe("method invocation", () => {
         const test = createTestDoCtx(Counter, { env });
 
         await expect(test.call("add", 2, 3)).resolves.toBe(5);
-        expect(test.memory.value).toBe(5);
+        expect(test.vars.value).toBe(5);
     });
 
     it("awaits async handlers and surfaces thrown errors", async () => {
-        const Failing = defineDurableObject<TestEnv>()({
+        const Failing = defineDurableObject({
             methods: {
                 async fail() {
                     await Promise.resolve();
@@ -48,7 +48,7 @@ describe("method invocation", () => {
     });
 
     it("rejects unknown method names", async () => {
-        const Counter = defineDurableObject<TestEnv>()({
+        const Counter = defineDurableObject({
             methods: {},
         });
 
@@ -75,13 +75,13 @@ describe("method invocation", () => {
     });
 
     it("exposes handlers only as RPC methods on the compiled instance", async () => {
-        const Counter = defineDurableObject<TestEnv>()({
-            memory: () => ({ hits: 0 }),
+        const Counter = defineDurableObject({
+            vars: () => ({ hits: 0 }),
             methods: {
                 hit(doCtx) {
-                    doCtx.memory.hits++;
+                    doCtx.vars.hits++;
 
-                    return doCtx.memory.hits;
+                    return doCtx.vars.hits;
                 },
             },
         });

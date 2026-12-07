@@ -1,19 +1,14 @@
 import { defineDurableObject } from "cffn";
 
-/** Environment values the counter handlers read. */
-export interface CounterEnv {
-    readonly GREETING: string;
-}
-
-/** Per-instance memory: lost on eviction, reset on every construction. */
-export interface CounterMemory {
+/** Per-instance vars: lost on eviction, reset on every construction. */
+export interface CounterVars {
     hits: number;
     total: number;
     lastAlarmAt: number | null;
     calls: string[];
 }
 
-const initialMemory: CounterMemory = {
+const initialVars: CounterVars = {
     hits: 0,
     total: 0,
     lastAlarmAt: null,
@@ -21,50 +16,49 @@ const initialMemory: CounterMemory = {
 };
 
 /**
- * A counter that keeps hot state in memory and mirrors the running total to
+ * A counter that keeps hot state in vars and mirrors the running total to
  * Durable Object storage, so it survives eviction.
  */
-export const Counter = defineDurableObject<CounterEnv>()({
-    memory: initialMemory,
+export const Counter = defineDurableObject({
+    vars: initialVars,
 
     init: async (doCtx) => {
-        doCtx.memory.calls.push("init");
+        doCtx.vars.calls.push("init");
 
         const stored = await doCtx.storage.get<number>("total");
 
         if (stored !== undefined) {
-            doCtx.memory.total = stored;
+            doCtx.vars.total = stored;
         }
     },
 
     methods: {
         async increment(doCtx, by: number) {
-            doCtx.memory.hits += by;
+            doCtx.vars.hits += by;
 
-            const total = doCtx.memory.total + by;
+            const total = doCtx.vars.total + by;
 
-            doCtx.memory.total = total;
-            doCtx.memory.calls.push(`increment:${by}`);
+            doCtx.vars.total = total;
+            doCtx.vars.calls.push(`increment:${by}`);
             await doCtx.storage.put("total", total);
 
-            return { hits: doCtx.memory.hits, total };
+            return { hits: doCtx.vars.hits, total };
         },
 
         async reset(doCtx) {
-            doCtx.memory.hits = 0;
-            doCtx.memory.total = 0;
-            doCtx.memory.calls.push("reset");
+            doCtx.vars.hits = 0;
+            doCtx.vars.total = 0;
+            doCtx.vars.calls.push("reset");
             await doCtx.storage.delete("total");
         },
 
         state(doCtx) {
             return {
                 id: doCtx.id.toString(),
-                greeting: doCtx.env.GREETING,
-                hits: doCtx.memory.hits,
-                total: doCtx.memory.total,
-                lastAlarmAt: doCtx.memory.lastAlarmAt,
-                calls: doCtx.memory.calls,
+                hits: doCtx.vars.hits,
+                total: doCtx.vars.total,
+                lastAlarmAt: doCtx.vars.lastAlarmAt,
+                calls: doCtx.vars.calls,
             };
         },
 
@@ -78,10 +72,10 @@ export const Counter = defineDurableObject<CounterEnv>()({
     },
 
     alarm: async (doCtx) => {
-        doCtx.memory.hits = 0;
-        doCtx.memory.lastAlarmAt = Date.now();
-        doCtx.memory.calls.push("alarm");
-        await doCtx.storage.put("lastAlarmAt", doCtx.memory.lastAlarmAt);
+        doCtx.vars.hits = 0;
+        doCtx.vars.lastAlarmAt = Date.now();
+        doCtx.vars.calls.push("alarm");
+        await doCtx.storage.put("lastAlarmAt", doCtx.vars.lastAlarmAt);
     },
 
     fetch: (doCtx, request) => {
@@ -97,17 +91,17 @@ export const Counter = defineDurableObject<CounterEnv>()({
         return Response.json({
             id: doCtx.id.toString(),
             url: request.url,
-            hits: doCtx.memory.hits,
+            hits: doCtx.vars.hits,
         });
     },
 
     websocket: {
         message: (doCtx, ws, message) => {
-            doCtx.memory.hits += 1;
+            doCtx.vars.hits += 1;
             ws.send(
                 JSON.stringify({
                     type: "count",
-                    hits: doCtx.memory.hits,
+                    hits: doCtx.vars.hits,
                     received:
                         message instanceof ArrayBuffer
                             ? new TextDecoder().decode(message)

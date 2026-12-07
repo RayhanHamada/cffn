@@ -15,5 +15,5 @@
         "verbatimModuleSyntax": true,
         "skipLibCheck": true
     },
-    "include": ["src", "test", "cloudflare.config.ts"]
+    "include": ["src", "test", "cloudflare.config.ts", ".cloudflare/types"]
 }

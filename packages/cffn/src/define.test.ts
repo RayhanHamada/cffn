@@ -9,26 +9,26 @@ interface TestEnv {
     readonly GREETING: string;
 }
 
-interface CounterMemory {
+interface CounterVars {
     hits: number;
 }
 
 const state = () => createMockDurableObjectState();
 const env: TestEnv = { GREETING: "hello" };
 
-const Counter = defineDurableObject<TestEnv>()({
-    memory: (): CounterMemory => ({ hits: 0 }),
+const Counter = defineDurableObject({
+    vars: (): CounterVars => ({ hits: 0 }),
     init: (doCtx) => {
-        doCtx.memory.hits = 10;
+        doCtx.vars.hits = 10;
     },
     methods: {
         increment(doCtx, by: number) {
-            doCtx.memory.hits += by;
+            doCtx.vars.hits += by;
 
-            return doCtx.memory.hits;
+            return doCtx.vars.hits;
         },
         async greet(doCtx, name: string) {
-            return `${doCtx.env.GREETING}, ${name}: ${doCtx.memory.hits}`;
+            return `${doCtx.env.GREETING}, ${name}: ${doCtx.vars.hits}`;
         },
         contextInfo(doCtx) {
             return {
@@ -60,15 +60,15 @@ describe(defineDurableObject, () => {
         expect(info.hasStorage).toBeTruthy();
     });
 
-    it("accepts a plain object for memory and clones it per instance", async () => {
-        const Template = defineDurableObject<TestEnv>()({
-            memory: { hits: 0, tags: [] as string[] },
+    it("accepts a plain object for vars and clones it per instance", async () => {
+        const Template = defineDurableObject({
+            vars: { hits: 0, tags: [] as string[] },
             methods: {
                 hit(doCtx) {
-                    doCtx.memory.hits += 1;
-                    doCtx.memory.tags.push("hit");
+                    doCtx.vars.hits += 1;
+                    doCtx.vars.tags.push("hit");
 
-                    return doCtx.memory;
+                    return doCtx.vars;
                 },
             },
         });
@@ -86,17 +86,17 @@ describe(defineDurableObject, () => {
         });
     });
 
-    it("rejects non-cloneable memory values with a factory hint", () => {
+    it("rejects non-cloneable vars values with a factory hint", () => {
         expect(() =>
-            defineDurableObject<TestEnv>()({
+            defineDurableObject({
                 // Functions are not structured-cloneable.
-                memory: { fn: () => 1 },
+                vars: { fn: () => 1 },
                 methods: {},
             })
         ).toThrow(/not structured-cloneable/u);
     });
 
-    it("keeps memory scoped to one instance", async () => {
+    it("keeps vars scoped to one instance", async () => {
         const first = new Counter(state(), env);
         const second = new Counter(state(), env);
 
@@ -123,7 +123,7 @@ describe(defineDurableObject, () => {
 
         let initialized = false;
 
-        const Slow = defineDurableObject<TestEnv>()({
+        const Slow = defineDurableObject({
             init: async () => {
                 await gate;
                 initialized = true;
@@ -146,13 +146,13 @@ describe(defineDurableObject, () => {
     });
 
     it("supports setup as an alias for init", async () => {
-        const Setup = defineDurableObject<TestEnv>()({
-            memory: () => ({ ready: false }),
+        const Setup = defineDurableObject({
+            vars: () => ({ ready: false }),
             setup: (doCtx) => {
-                doCtx.memory.ready = true;
+                doCtx.vars.ready = true;
             },
             methods: {
-                isReady: (doCtx) => doCtx.memory.ready,
+                isReady: (doCtx) => doCtx.vars.ready,
             },
         });
 
@@ -163,12 +163,12 @@ describe(defineDurableObject, () => {
 
     it("supports the direct definition form", async () => {
         const Direct = defineDurableObject({
-            memory: () => ({ pings: 0 }),
+            vars: () => ({ pings: 0 }),
             methods: {
                 ping(doCtx) {
-                    doCtx.memory.pings += 1;
+                    doCtx.vars.pings += 1;
 
-                    return doCtx.memory.pings;
+                    return doCtx.vars.pings;
                 },
             },
         });
@@ -180,13 +180,13 @@ describe(defineDurableObject, () => {
     });
 
     it("supports plain object methods with contextual doCtx typing", async () => {
-        const Factory = defineDurableObject<TestEnv>()({
-            memory: () => ({ total: 0 }),
+        const Factory = defineDurableObject({
+            vars: () => ({ total: 0 }),
             methods: {
                 add(doCtx, a: number, b: number) {
-                    doCtx.memory.total += a + b;
+                    doCtx.vars.total += a + b;
 
-                    return doCtx.memory.total;
+                    return doCtx.vars.total;
                 },
             },
         });
@@ -198,14 +198,14 @@ describe(defineDurableObject, () => {
     });
 
     it("wires alarm, fetch, and WebSocket handlers", async () => {
-        const Events = defineDurableObject<TestEnv>()({
-            memory: () => ({
+        const Events = defineDurableObject({
+            vars: () => ({
                 alarms: 0,
                 messages: [] as string[],
                 closed: 0,
             }),
             alarm: async (doCtx, info) => {
-                doCtx.memory.alarms++;
+                doCtx.vars.alarms++;
                 await doCtx.storage.put("lastAlarm", info?.scheduledTime ?? 0);
             },
             fetch: (doCtx, request) =>
@@ -215,15 +215,15 @@ describe(defineDurableObject, () => {
             websocket: {
                 message: (doCtx, _ws, message) => {
                     if (typeof message === "string") {
-                        doCtx.memory.messages.push(message);
+                        doCtx.vars.messages.push(message);
                     }
                 },
                 close: (doCtx) => {
-                    doCtx.memory.closed++;
+                    doCtx.vars.closed++;
                 },
             },
             methods: {
-                snapshot: (doCtx) => doCtx.memory,
+                snapshot: (doCtx) => doCtx.vars,
             },
         });
 
@@ -256,7 +256,7 @@ describe(defineDurableObject, () => {
 
     it("rejects reserved method names at definition time", () => {
         expect(() =>
-            defineDurableObject<TestEnv>()({
+            defineDurableObject({
                 methods: {
                     fetch: () => new Response("no"),
                 },

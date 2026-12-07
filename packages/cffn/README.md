@@ -7,18 +7,18 @@ Instead of hand-writing a `DurableObject` subclass, describe the object as a pla
 ```ts
 import { defineDurableObject } from "cffn";
 
-export const Counter = defineDurableObject<Env>()({
-    memory: { hits: 0 },
+export const Counter = defineDurableObject({
+    vars: { hits: 0 },
     methods: {
         increment(doCtx, by: number) {
-            doCtx.memory.hits += by;
-            return doCtx.memory.hits;
+            doCtx.vars.hits += by;
+            return doCtx.vars.hits;
         },
     },
 });
 ```
 
-`Counter` is a real `DurableObject<Env>` subclass, so it works directly at the Workers binding boundary. Typed stubs, middleware, validation, lifecycle hooks, and a lightweight test harness come from the same definition.
+`Counter` is a real `DurableObject<Env>` subclass, so it works directly at the Workers binding boundary. Typed stubs, lifecycle hooks, and a lightweight test harness come from the same definition.
 
 ## Install
 
@@ -42,32 +42,33 @@ Use a compatibility date on or after `2024-04-03` to enable JavaScript-native RP
 
 ```ts
 // src/counter.ts
-import { defineDurableObject } from "cffn";
+import { defineDurableObject, type DoContext } from "cffn";
 
 export interface Env {
     readonly COUNTER: DurableObjectNamespace;
     readonly GREETING: string;
 }
 
-interface CounterMemory {
+interface CounterVars {
     hits: number;
 }
 
-export const Counter = defineDurableObject<Env>()({
+export const Counter = defineDurableObject({
     // Per active instance: cloned for each new instance, lost on
-    // eviction/hibernation. A factory `(ctx, env) => Memory` is also accepted
+    // eviction/hibernation. A factory `(ctx, env) => Vars` is also accepted
     // for non-cloneable state.
-    memory: { hits: 0 } satisfies CounterMemory,
+    vars: { hits: 0 } satisfies CounterVars,
 
     // Runs once inside ctx.blockConcurrencyWhile(...) per construction.
-    init: (doCtx) => {
-        doCtx.memory.hits = 0;
+    // Annotating the context pins Env and Vars for every other handler.
+    init: (doCtx: DoContext<Env, CounterVars>) => {
+        doCtx.vars.hits = 0;
     },
 
     methods: {
         increment(doCtx, by: number) {
-            doCtx.memory.hits += by;
-            return doCtx.memory.hits;
+            doCtx.vars.hits += by;
+            return doCtx.vars.hits;
         },
 
         async describe(doCtx) {
@@ -75,7 +76,7 @@ export const Counter = defineDurableObject<Env>()({
 
             return {
                 greeting: doCtx.env.GREETING,
-                hits: doCtx.memory.hits,
+                hits: doCtx.vars.hits,
                 persistedHits: stored ?? 0,
                 id: doCtx.id.toString(),
             };
@@ -99,7 +100,7 @@ export const Counter = defineDurableObject<Env>()({
         },
 
         reset(doCtx) {
-            doCtx.memory.hits = 0;
+            doCtx.vars.hits = 0;
         },
     },
 
@@ -116,7 +117,7 @@ export const Counter = defineDurableObject<Env>()({
     websocket: {
         message: (doCtx, ws, message) => {
             ws.send(`echo:${String(message)}`);
-            doCtx.memory.hits += 1;
+            doCtx.vars.hits += 1;
         },
         close: (_doCtx, _ws, code) => {
             console.log("socket closed", code);
@@ -205,14 +206,14 @@ Other details:
 
 ## API
 
-### `defineDurableObject<Env>()`
+### `defineDurableObject(definition)`
 
-Returns a builder. `defineDurableObject({...})` is also accepted as a direct form that uses `Cloudflare.Env` and infers memory and methods. The definition supports:
+Takes the definition directly. `Env` defaults to `Cloudflare.Env`, so generated Worker binding types flow into every handler without a type argument. To use a hand-written environment type, annotate a handler context, for example `init: (doCtx: DoContext<MyEnv, MyVars>) => ...`, or annotate both the `env` parameter and the return type of a `vars` factory (`vars: (_ctx, env: MyEnv): MyVars => ...`). Do not pass only `<MyEnv>` as a type argument: TypeScript fills the remaining generics with their defaults, so `vars` degrades to `undefined` in handlers. The definition supports:
 
 | Field | Description |
 | --- | --- |
 | `methods` | Map of RPC handlers `(doCtx, ...args) => result`. |
-| `memory` | Per-instance in-memory state: a plain value (cloned per instance) or a `(ctx, env) => Memory` factory. |
+| `vars` | Per-instance state: a plain value (cloned per instance) or a `(ctx, env) => Vars` factory. |
 | `init` / `setup` | Runs inside `ctx.blockConcurrencyWhile(...)` before any event. `setup` is an alias; `init` wins. |
 | `alarm` | `(doCtx, alarmInfo?) => void \| Promise<void>`. |
 | `fetch` | `(doCtx, request) => Response \| Promise<Response>`. |
@@ -221,47 +222,57 @@ Returns a builder. `defineDurableObject({...})` is also accepted as a direct for
 Every handler receives a `doCtx`:
 
 ```ts
-interface DoContext<Env, Memory> {
+interface DoContext<Env, Vars> {
     readonly ctx: DurableObjectState;
     readonly env: Env;
     readonly id: DurableObjectId;
     readonly storage: DurableObjectStorage;
-    readonly memory: Memory;
+    readonly vars: Vars;
 }
 ```
 
 The generated instance exposes each method as `(...args) => Promise<Awaited<Result>>`. The `doCtx` argument is injected; RPC callers never pass it.
 
-#### `memory`: value or factory
+#### `vars`: value or factory
 
 A plain value is deep-cloned with `structuredClone` for every instance, so instances in the same isolate never share mutating state:
 
 ```ts
-const Counter = defineDurableObject<Env>()({
-    memory: { hits: 0, recent: [] as number[] },
+const Counter = defineDurableObject({
+    vars: { hits: 0, recent: [] as number[] },
     methods: {
         hit(doCtx) {
-            doCtx.memory.recent.push(++doCtx.memory.hits);
-            return doCtx.memory.hits;
+            doCtx.vars.recent.push(++doCtx.vars.hits);
+            return doCtx.vars.hits;
         },
     },
 });
 ```
 
-Use the factory form when state needs non-cloneable values (functions, `WeakMap`, class instances) or depends on `env`:
+Use the factory form when state needs non-cloneable values (functions, `WeakMap`, class instances) or depends on `env`. Annotate both the `env` parameter and the return type so `Env` and `Vars` are inferred for every handler:
 
 ```ts
-const Session = defineDurableObject<Env>()({
-    memory: (ctx, env) => ({
+interface SessionVars {
+    id: string;
+    greeting: string;
+    cache: WeakMap<object, string>;
+    log: (line: string) => void;
+}
+
+const Session = defineDurableObject({
+    vars: (ctx, env: { readonly GREETING: string }): SessionVars => ({
         id: ctx.id.toString(),
         greeting: env.GREETING,
         cache: new WeakMap<object, string>(),
-        log: (line: string) => console.log(line),
+        log: (line) => console.log(line),
     }),
+    methods: {
+        greeting: (doCtx) => doCtx.vars.greeting,
+    },
 });
 ```
 
-A value that cannot be structured-cloned fails at definition time with a message pointing at the factory form. Because a function is always read as a factory, wrap a function you want stored in memory in a factory that returns it: `memory: () => ({ log: (line: string) => console.log(line) })`.
+A value that cannot be structured-cloned fails at definition time with a message pointing at the factory form. Because a function is always read as a factory, wrap a function you want stored in vars in a factory that returns it: `vars: () => ({ log: (line: string) => console.log(line) })`.
 
 Both forms reset when the instance is evicted or hibernates; persist durable state in `doCtx.storage`.
 
@@ -297,13 +308,13 @@ import { expect, it } from "vitest";
 
 import { Counter } from "./counter.ts";
 
-it("increments in memory", async () => {
+it("increments in vars", async () => {
     const test = createTestDoCtx(Counter, {
         env: { COUNTER: {} as DurableObjectNamespace, GREETING: "hello" },
     });
 
     await expect(test.call("increment", 2)).resolves.toBe(2);
-    expect(test.memory.hits).toBe(2);
+    expect(test.vars.hits).toBe(2);
 
     await test.alarm({ isRetry: false, retryCount: 0, scheduledTime: 123 });
 
@@ -344,7 +355,7 @@ Projects using `@cloudflare/vitest-pool-workers` resolve `cloudflare:workers` na
 
 The harness exposes:
 
-- `doCtx`, `ctx`, `env`, `memory`
+- `doCtx`, `ctx`, `env`, `vars`
 - `ready` (resolves after `init`)
 - `call(name, ...args)` with the same argument/result typing as the definition
 - `alarm(info?)`, `fetch(request)`
@@ -354,10 +365,10 @@ It includes an in-memory key/value `storage` implementation and a mock `blockCon
 
 ## Runtime edge cases
 
-- **Hibernation and eviction.** `memory` is per active instance and is lost when the object is evicted or hibernates. Persist durable state in `doCtx.storage`. `init` runs again on construction, so it must be idempotent.
+- **Hibernation and eviction.** `vars` is per active instance and is lost when the object is evicted or hibernates. Persist durable state in `doCtx.storage`. `init` runs again on construction, so it must be idempotent.
 - **Concurrency blocking.** `init` runs inside `ctx.blockConcurrencyWhile(...)`. Do not await an event that requires this same object (for example, an RPC to itself), or construction deadlocks. Keep initialization short.
 - **Alarms.** The handler only runs after `ctx.storage.setAlarm(...)`. `alarmInfo` may be `undefined` under older compatibility dates, and retries invoke the handler again.
-- **WebSockets.** Call `doCtx.ctx.acceptWebSocket(ws)` to enable hibernation handlers. Sockets survive hibernation, but `memory` does not. Use `ws.serializeAttachment(...)` or storage for state that must survive.
+- **WebSockets.** Call `doCtx.ctx.acceptWebSocket(ws)` to enable hibernation handlers. Sockets survive hibernation, but `vars` does not. Use `ws.serializeAttachment(...)` or storage for state that must survive.
 - **RPC serialization.** Arguments and results must be structured-cloneable: primitives, plain objects, arrays, `Map`, `Set`, `Date`, `Error`, typed arrays, `Request`, `Response`, `Headers`, and streams. Functions, DOM nodes, and other host objects cannot cross. Validate untrusted input inside the handler; `DoSerializable<T>` is exported as an alias for the Workers serializable check.
 - **Reserved names.** `fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`, `dup`, `constructor`, `then`, and the stub properties `id` and `name` cannot be RPC method names. Use the definition-level `fetch`, `alarm`, and `websocket` fields instead.
 - **Stub shape.** Wrappers are prototype methods on the compiled class. Export the class itself; do not re-wrap it or copy methods off the prototype.

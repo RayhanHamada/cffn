@@ -3,7 +3,4 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
     plugins: [cloudflare()],
-    lint: {
-        options: { typeAware: true, typeCheck: true },
-    },
 });

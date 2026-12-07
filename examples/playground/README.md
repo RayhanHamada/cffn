@@ -2,7 +2,7 @@
 
 A minimal Worker that demonstrates `cffn` end to end:
 
-- `src/counter.ts` defines a Durable Object with plain methods, per-instance `memory`, `init`, `alarm`, `fetch`, and hibernatable WebSocket handlers.
+- `src/counter.ts` defines a Durable Object with plain methods, per-instance `vars`, `init`, `alarm`, `fetch`, and hibernatable WebSocket handlers.
 - `src/index.ts` resolves a named instance with `getDoStub` and exposes it over HTTP.
 - `cloudflare.config.ts` declares the Durable Object export and its namespace binding with the `cf` CLI.
 - `test/index.test.ts` exercises the real runtime (workerd) through `@cloudflare/vitest-plugin`.
@@ -24,8 +24,8 @@ All routes accept `?name=<instance>` to pick a Durable Object by name.
 | --- | --- |
 | `GET /` | Reads the instance state through the typed stub. |
 | `POST /increment?by=2` | Adds to the counter; the route rejects non-positive values with a 400. |
-| `POST /reset` | Clears memory and stored state. |
-| `POST /schedule?delayMs=0` | Sets an alarm that resets in-memory hits. |
+| `POST /reset` | Clears vars and stored state. |
+| `POST /schedule?delayMs=0` | Sets an alarm that resets `vars.hits`. |
 | `GET /ws` with `Upgrade: websocket` | Opens a hibernatable WebSocket handled by the definition's `websocket.message`. |
 
 ```bash

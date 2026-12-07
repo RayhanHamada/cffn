@@ -1,7 +1,7 @@
 /**
  * `cffn` — a functional API over Cloudflare Durable Objects.
  *
- * Define RPC methods, per-instance memory, lifecycle hooks, and hibernatable
+ * Define RPC methods, per-instance vars, lifecycle hooks, and hibernatable
  * WebSocket handlers in a plain object, then export the compiled
  * `DurableObject` subclass as a binding target.
  */
@@ -9,16 +9,15 @@
 export {
     type AnyDoClass,
     type ClassEnv,
-    type ClassMemory,
+    type ClassVars,
     type ClassMethods,
     type CompiledDoDefinition,
-    type DefineBuilder,
     type DefineDurableObject,
     type DoClass,
     type DoContext,
     type DoDefinition,
     type DoInstance,
-    type DoMemory,
+    type DoVars,
     type DoWebSocketHandlers,
     defineDurableObject,
 } from "./define.ts";

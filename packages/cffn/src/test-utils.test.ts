@@ -11,8 +11,8 @@ interface TestEnv {
 
 const env: TestEnv = { GREETING: "hello" };
 
-const Events = defineDurableObject<TestEnv>()({
-    memory: () => ({
+const Events = defineDurableObject({
+    vars: () => ({
         alarms: 0,
         messages: [] as string[],
         closed: 0,
@@ -20,10 +20,10 @@ const Events = defineDurableObject<TestEnv>()({
         counter: 0,
     }),
     init: (doCtx) => {
-        doCtx.memory.counter = 10;
+        doCtx.vars.counter = 10;
     },
     alarm: async (doCtx, info) => {
-        doCtx.memory.alarms++;
+        doCtx.vars.alarms++;
         await doCtx.storage.put("alarmAt", info?.scheduledTime ?? 0);
     },
     fetch: async (doCtx, request) =>
@@ -31,21 +31,21 @@ const Events = defineDurableObject<TestEnv>()({
     websocket: {
         message: (doCtx, _ws, message) => {
             if (typeof message === "string") {
-                doCtx.memory.messages.push(message);
+                doCtx.vars.messages.push(message);
             }
         },
         close: (doCtx, _ws, code) => {
-            doCtx.memory.closed += code === 1000 ? 1 : 0;
+            doCtx.vars.closed += code === 1000 ? 1 : 0;
         },
         error: (doCtx) => {
-            doCtx.memory.errors++;
+            doCtx.vars.errors++;
         },
     },
     methods: {
         increment(doCtx, by: number) {
-            doCtx.memory.counter += by;
+            doCtx.vars.counter += by;
 
-            return doCtx.memory.counter;
+            return doCtx.vars.counter;
         },
     },
 });
@@ -57,8 +57,8 @@ describe(createTestDoCtx, () => {
         await test.ready;
 
         await expect(test.call("increment", 5)).resolves.toBe(15);
-        expect(test.memory.counter).toBe(15);
-        expect(test.doCtx.memory).toBe(test.memory);
+        expect(test.vars.counter).toBe(15);
+        expect(test.doCtx.vars).toBe(test.vars);
         expect(test.env).toBe(env);
 
         const assertInvalidCall = (call: typeof test.call) => {
@@ -80,7 +80,7 @@ describe(createTestDoCtx, () => {
             scheduledTime: 4242,
         });
 
-        expect(test.memory.alarms).toBe(1);
+        expect(test.vars.alarms).toBe(1);
         await expect(test.ctx.storage.get("alarmAt")).resolves.toBe(4242);
 
         const response = await test.fetch(
@@ -99,20 +99,20 @@ describe(createTestDoCtx, () => {
 
         await test.websocket.error(socket, new Error("boom"));
 
-        expect(test.memory.messages).toStrictEqual(["one", "two"]);
-        expect(test.memory.closed).toBe(1);
-        expect(test.memory.errors).toBe(1);
+        expect(test.vars.messages).toStrictEqual(["one", "two"]);
+        expect(test.vars.closed).toBe(1);
+        expect(test.vars.errors).toBe(1);
     });
 
-    it("clones a plain-object memory template per harness", async () => {
-        const Template = defineDurableObject<TestEnv>()({
-            memory: { hits: 0, tags: [] as string[] },
+    it("clones a plain-object vars template per harness", async () => {
+        const Template = defineDurableObject({
+            vars: { hits: 0, tags: [] as string[] },
             methods: {
                 hit(doCtx) {
-                    doCtx.memory.hits += 1;
-                    doCtx.memory.tags.push("hit");
+                    doCtx.vars.hits += 1;
+                    doCtx.vars.tags.push("hit");
 
-                    return doCtx.memory.hits;
+                    return doCtx.vars.hits;
                 },
             },
         });
@@ -122,15 +122,15 @@ describe(createTestDoCtx, () => {
 
         await expect(first.call("hit")).resolves.toBe(1);
         await expect(second.call("hit")).resolves.toBe(1);
-        expect(first.memory.tags).toStrictEqual(["hit"]);
-        expect(second.memory.tags).toStrictEqual(["hit"]);
+        expect(first.vars.tags).toStrictEqual(["hit"]);
+        expect(second.vars.tags).toStrictEqual(["hit"]);
     });
 
     it("blocks calls until init resolves", async () => {
         const { promise: gate, resolve } = Promise.withResolvers<void>();
         let initialized = false;
 
-        const Slow = defineDurableObject<TestEnv>()({
+        const Slow = defineDurableObject({
             init: async () => {
                 await gate;
                 initialized = true;
@@ -153,7 +153,7 @@ describe(createTestDoCtx, () => {
     });
 
     it("surfaces init failures through ready and calls", async () => {
-        const Broken = defineDurableObject<TestEnv>()({
+        const Broken = defineDurableObject({
             init: () => {
                 throw new Error("init failed");
             },
@@ -168,29 +168,29 @@ describe(createTestDoCtx, () => {
         await expect(test.call("ping")).rejects.toThrow("init failed");
     });
 
-    it("supports overriding memory and the mock state", async () => {
-        const MemoryOnly = defineDurableObject<TestEnv>()({
-            memory: () => ({ counter: 0 }),
+    it("supports overriding vars and the mock state", async () => {
+        const VarsOnly = defineDurableObject({
+            vars: () => ({ counter: 0 }),
             methods: {
-                read: (doCtx) => doCtx.memory.counter,
+                read: (doCtx) => doCtx.vars.counter,
             },
         });
 
-        const test = createTestDoCtx(MemoryOnly, {
+        const test = createTestDoCtx(VarsOnly, {
             env,
-            memory: { counter: 99 },
+            vars: { counter: 99 },
             id: "custom",
         });
 
         await test.ready;
 
-        expect(test.memory.counter).toBe(99);
+        expect(test.vars.counter).toBe(99);
         expect(test.ctx.id.toString()).toBe("custom");
         await expect(test.call("read")).resolves.toBe(99);
     });
 
     it("throws when invoking handlers that are not defined", async () => {
-        const Minimal = defineDurableObject<TestEnv>()({
+        const Minimal = defineDurableObject({
             methods: {
                 ping: () => "pong",
             },

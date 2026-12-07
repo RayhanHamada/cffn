@@ -5,17 +5,13 @@ import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 import { defineDurableObject } from "./define.ts";
 import { getDoStub } from "./stub.ts";
 
-interface TestEnv {
-    readonly GREETING: string;
-}
-
-const Counter = defineDurableObject<TestEnv>()({
-    memory: () => ({ hits: 0 }),
+const Counter = defineDurableObject({
+    vars: () => ({ hits: 0 }),
     methods: {
         increment(doCtx, by: number) {
-            doCtx.memory.hits += by;
+            doCtx.vars.hits += by;
 
-            return doCtx.memory.hits;
+            return doCtx.vars.hits;
         },
         greeting(doCtx) {
             return doCtx.env.GREETING;
