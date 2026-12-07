@@ -1,23 +1,384 @@
-# vite-plus-starter
+# cffn
 
-A starter for creating a Vite Plus project.
+A small, functional API over Cloudflare Durable Objects.
 
-## Development
+Instead of hand-writing a `DurableObject` subclass, describe the object as a plain definition:
 
-- Install dependencies:
+```ts
+import { defineDurableObject } from "cffn";
 
-```bash
-vp install
+export const Counter = defineDurableObject<Env>()({
+    memory: () => ({ hits: 0 }),
+    methods: {
+        increment(doCtx, by: number) {
+            doCtx.memory.hits += by;
+            return doCtx.memory.hits;
+        },
+    },
+});
 ```
 
-- Run the unit tests:
+`Counter` is a real `DurableObject<Env>` subclass, so it works directly at the Workers binding boundary. Typed stubs, middleware, validation, lifecycle hooks, and a lightweight test harness come from the same definition.
+
+## Install
 
 ```bash
-vp test
+npm install cffn
 ```
 
-- Build the library:
+The package uses `DurableObject` from `cloudflare:workers`. Workers projects must include the Workers runtime types:
 
-```bash
-vp pack
+```json
+{
+    "compilerOptions": {
+        "types": ["@cloudflare/workers-types"]
+    }
+}
 ```
+
+Use a compatibility date on or after `2024-04-03` to enable JavaScript-native RPC.
+
+## Complete example
+
+```ts
+// src/counter.ts
+import {
+    defineDurableObject,
+    rpc,
+    withMiddleware,
+    withSchema,
+    type DoContext,
+} from "cffn";
+
+export interface Env {
+    readonly COUNTER: DurableObjectNamespace;
+    readonly GREETING: string;
+}
+
+interface CounterMemory {
+    hits: number;
+}
+
+const requireGreeting = withMiddleware<DoContext<Env, CounterMemory>>(
+    async (doCtx, _args, next) => {
+        if (doCtx.env.GREETING.length === 0) {
+            throw new Error("GREETING is not configured");
+        }
+
+        return await next();
+    }
+);
+
+const parseAddArgs = withSchema((args) => {
+    const [a, b] = args;
+
+    if (
+        typeof a !== "number" ||
+        typeof b !== "number" ||
+        !Number.isFinite(a) ||
+        !Number.isFinite(b) ||
+        a < 0 ||
+        b < 0
+    ) {
+        throw new Error("arguments must be non-negative finite numbers");
+    }
+
+    return [a, b];
+});
+
+export const Counter = defineDurableObject<Env>()({
+    // Per active instance. Lost on eviction/hibernation.
+    memory: (): CounterMemory => ({ hits: 0 }),
+
+    // Runs once inside ctx.blockConcurrencyWhile(...) per construction.
+    init: (doCtx) => {
+        doCtx.memory.hits = 0;
+    },
+
+    methods: {
+        increment(doCtx, by: number) {
+            doCtx.memory.hits += by;
+            return doCtx.memory.hits;
+        },
+
+        async describe(doCtx) {
+            const stored = await doCtx.storage.get<number>("persisted-hits");
+
+            return {
+                greeting: doCtx.env.GREETING,
+                hits: doCtx.memory.hits,
+                persistedHits: stored ?? 0,
+                id: doCtx.id.toString(),
+            };
+        },
+
+        // Wrapped form: middleware and validation can compose here.
+        add: rpc(
+            (doCtx: DoContext<Env, CounterMemory>, a: number, b: number) =>
+                a + b,
+            requireGreeting,
+            parseAddArgs
+        ),
+
+        // Plain handlers keep contextual typing for doCtx.
+        reset(doCtx) {
+            doCtx.memory.hits = 0;
+        },
+    },
+
+    alarm: async (doCtx, info) => {
+        await doCtx.storage.put("last-alarm", info?.scheduledTime ?? 0);
+    },
+
+    fetch: (doCtx, request) => {
+        return new Response(
+            `hello from ${doCtx.id.toString()}: ${request.url}`
+        );
+    },
+
+    websocket: {
+        message: (doCtx, ws, message) => {
+            ws.send(`echo:${String(message)}`);
+            doCtx.memory.hits += 1;
+        },
+        close: (_doCtx, _ws, code) => {
+            console.log("socket closed", code);
+        },
+        error: (_doCtx, _ws, error) => {
+            console.error("socket error", error);
+        },
+    },
+});
+```
+
+Export the object and create a stub from a Worker:
+
+```ts
+// src/index.ts
+import { getDoStub } from "cffn";
+
+import { Counter, type Env } from "./counter.ts";
+
+export { Counter };
+
+export default {
+    async fetch(request: Request, env: Env) {
+        const counter = getDoStub(Counter, env.COUNTER, "global");
+        const hits = await counter.increment(1);
+        const description = await counter.describe();
+
+        return Response.json({ hits, description });
+    },
+};
+```
+
+### Wrangler configuration
+
+```toml
+[[durable_objects.bindings]]
+name = "COUNTER"
+class_name = "Counter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Counter"]
+```
+
+`class_name` must match the exported binding name. The compiled value is a class, so `export const Counter = defineDurableObject(...)` works like a class declaration for bindings.
+
+## API
+
+### `defineDurableObject<Env>()`
+
+Returns a builder. `defineDurableObject({...})` is also accepted as a direct form that uses `Cloudflare.Env` and infers memory and methods. The definition supports:
+
+| Field | Description |
+| --- | --- |
+| `methods` | Map of RPC handlers `(doCtx, ...args) => result`, or a factory `(rpc) => ({...})`. |
+| `memory` | `(ctx, env) => Memory`; per-instance in-memory state. |
+| `init` / `setup` | Runs inside `ctx.blockConcurrencyWhile(...)` before any event. `setup` is an alias; `init` wins. |
+| `alarm` | `(doCtx, alarmInfo?) => void \| Promise<void>`. |
+| `fetch` | `(doCtx, request) => Response \| Promise<Response>`. |
+| `websocket` | Hibernation handlers: `message`, `close`, `error`. |
+
+Every handler receives a `doCtx`:
+
+```ts
+interface DoContext<Env, Memory> {
+    readonly ctx: DurableObjectState;
+    readonly env: Env;
+    readonly id: DurableObjectId;
+    readonly storage: DurableObjectStorage;
+    readonly memory: Memory;
+}
+```
+
+The generated instance exposes each method as `(...args) => Promise<Awaited<Result>>`. The `doCtx` argument is injected; RPC callers never pass it.
+
+### `rpc(handler, ...enhancers)`
+
+Wraps a handler with middleware and/or a schema. Enhancers can be passed directly or through an options object:
+
+```ts
+import { rpc, withMiddleware, withSchema, type DoContext } from "cffn";
+
+interface ApiEnv {
+    readonly API_TOKEN?: string;
+    readonly GREETING: string;
+}
+
+const auth = withMiddleware<DoContext<ApiEnv, unknown>>(
+    async (doCtx, _args, next) => {
+        if (doCtx.env.API_TOKEN === undefined) {
+            throw new Error("unauthorized");
+        }
+
+        return await next();
+    }
+);
+
+const parseName = withSchema((args) => {
+    const name = args[0];
+
+    if (typeof name !== "string") {
+        throw new Error("name must be a string");
+    }
+
+    return [name.trim()];
+});
+
+const methods = {
+    greet: rpc(
+        (doCtx: DoContext<ApiEnv, unknown>, name: string) =>
+            `${doCtx.env.GREETING}, ${name}`,
+        auth,
+        parseName
+    ),
+
+    // Options form:
+    farewell: rpc(
+        (doCtx: DoContext<ApiEnv, unknown>, name: string) =>
+            `bye, ${doCtx.env.GREETING}, ${name}`,
+        {
+            middleware: [auth],
+            schema: (args) => [String(args[0])] as [string],
+        }
+    ),
+};
+```
+
+Middleware runs outermost first. `await next()` continues the chain; calling `next(replacementArgs)` replaces the arguments seen by the rest of the chain. Middleware must return the handler's result or throw.
+
+A schema runs before middleware when supplied through `rpc`'s `options.schema`; `withSchema(...)` validates at its position in the enhancer list. A schema can replace the argument tuple, so it is also useful for parsing query/string inputs.
+
+For full contextual typing of `doCtx` inside wrapped handlers, use the methods factory form:
+
+```ts
+const Counter = defineDurableObject<Env>()({
+    memory: () => ({ value: 0 }),
+    methods: (rpc) => ({
+        add: rpc((doCtx, a: number, b: number) => {
+            doCtx.memory.value = a + b;
+            return doCtx.memory.value;
+        }),
+    }),
+});
+```
+
+### `getDoStub`
+
+```ts
+const stub = getDoStub(Counter, env.COUNTER, "global"); // idFromName("global")
+const byId = getDoStub(Counter, env.COUNTER, env.COUNTER.newUniqueId());
+const unique = getDoStub(Counter, env.COUNTER, { newUniqueId: {} });
+const parsed = getDoStub(Counter, env.COUNTER, {
+    idFromString: "550e8400-e29b-41d4-a716-446655440000",
+});
+```
+
+A string target is a name resolved with `idFromName`. Pass a `DurableObjectId` to use an existing ID, or the object forms to call `newUniqueId` / `idFromString` for you. The class-first overload gives typed methods even when the binding is unparameterized. A namespace already typed as `DurableObjectNamespace<InstanceType<typeof Counter>>` also works:
+
+```ts
+const typed = getDoStub(
+    env.COUNTER as DurableObjectNamespace<InstanceType<typeof Counter>>,
+    "global"
+);
+```
+
+Stub methods return `Promise<Awaited<Result>>`. Reserved lifecycle methods (`alarm`, `webSocket*`, `fetch`, `connect`) are not exposed as RPC methods. The `newUniqueId` form creates a fresh object on every call; persist `stub.id` if you need to find it again.
+
+### `createTestDoCtx`
+
+Unit-test a definition without a Workers runtime server:
+
+```ts
+import { createTestDoCtx } from "cffn";
+import { expect, it } from "vitest";
+
+import { Counter } from "./counter.ts";
+
+it("increments in memory", async () => {
+    const test = createTestDoCtx(Counter, {
+        env: { COUNTER: {} as DurableObjectNamespace, GREETING: "hello" },
+    });
+
+    await expect(test.call("increment", 2)).resolves.toBe(2);
+    expect(test.memory.hits).toBe(2);
+
+    await test.alarm({ isRetry: false, retryCount: 0, scheduledTime: 123 });
+
+    const response = await test.fetch(new Request("https://example.com"));
+    expect(await response.text()).toContain("hello from");
+});
+```
+
+In a plain Node Vitest process, alias `cloudflare:workers` to a minimal constructor shim, because importing the compiled class also imports the Workers base class:
+
+```ts
+// vitest.config.ts
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+    test: {
+        alias: {
+            "cloudflare:workers": "./test/cloudflare-workers-shim.ts",
+        },
+    },
+});
+```
+
+```ts
+// test/cloudflare-workers-shim.ts
+export class DurableObject<Env = unknown> {
+    protected ctx: DurableObjectState;
+    protected env: Env;
+
+    constructor(ctx: DurableObjectState, env: Env) {
+        this.ctx = ctx;
+        this.env = env;
+    }
+}
+```
+
+Projects using `@cloudflare/vitest-pool-workers` resolve `cloudflare:workers` natively and do not need the alias.
+
+The harness exposes:
+
+- `doCtx`, `ctx`, `env`, `memory`
+- `ready` (resolves after `init`)
+- `call(name, ...args)` with the same argument/result typing as the definition
+- `alarm(info?)`, `fetch(request)`
+- `websocket.message/close/error`
+
+It includes an in-memory key/value `storage` implementation and a mock `blockConcurrencyWhile`. SQL, sync KV, bookmarks, facets, and real WebSockets are not implemented; supply `options.state` if a test needs a different state surface.
+
+## Runtime edge cases
+
+- **Hibernation and eviction.** `memory` is per active instance and is lost when the object is evicted or hibernates. Persist durable state in `doCtx.storage`. `init` runs again on construction, so it must be idempotent.
+- **Concurrency blocking.** `init` runs inside `ctx.blockConcurrencyWhile(...)`. Do not await an event that requires this same object (for example, an RPC to itself), or construction deadlocks. Keep initialization short.
+- **Alarms.** The handler only runs after `ctx.storage.setAlarm(...)`. `alarmInfo` may be `undefined` under older compatibility dates, and retries invoke the handler again.
+- **WebSockets.** Call `doCtx.ctx.acceptWebSocket(ws)` to enable hibernation handlers. Sockets survive hibernation, but `memory` does not. Use `ws.serializeAttachment(...)` or storage for state that must survive.
+- **RPC serialization.** Arguments and results must be structured-cloneable: primitives, plain objects, arrays, `Map`, `Set`, `Date`, `Error`, typed arrays, `Request`, `Response`, `Headers`, and streams. Functions, DOM nodes, and other host objects cannot cross. `DoSerializable<T>` is exported as an alias for the Workers serializable check.
+- **Reserved names.** `fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`, `dup`, `constructor`, `then`, and the stub properties `id` and `name` cannot be RPC method names. Use the definition-level `fetch`, `alarm`, and `websocket` fields instead.
+- **Stub shape.** Wrappers are prototype methods on the compiled class. Export the class itself; do not re-wrap it or copy methods off the prototype.
+- **Build output.** `cloudflare:workers` stays external in the published bundle and is resolved by the Workers runtime, not by Node.

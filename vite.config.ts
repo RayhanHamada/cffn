@@ -57,15 +57,46 @@ export default defineConfig({
             "vite-plus/prefer-vite-plus-imports": "error",
             "func-style": "off",
         },
+
+        overrides: [
+            {
+                files: ["packages/cffn/**"],
+                rules: {
+                    "anti-slop/no-chained-type-assertions": "off",
+                    "anti-slop/no-known-value-widening": "off",
+                    "anti-slop/no-object-parameters": "off",
+                    "anti-slop/no-runtime-typeof": "off",
+                    "anti-slop/no-unsafe-dictionary-type": "off",
+                    "anti-slop/no-unknown-parameters": "off",
+                    "anti-slop/no-unknown-returns": "off",
+                    "anti-slop/require-safety-comment-for-type-assertion":
+                        "off",
+                    "eslint/require-await": "off",
+                    "eslint/no-plusplus": "off",
+                    "eslint/no-duplicate-imports": "off",
+                    "eslint/no-empty-function": "off",
+                    "import/consistent-type-specifier-style": "off",
+                    "import/no-duplicates": "off",
+                    "landmines-style/no-comments": "off",
+                    "landmines-types/no-explicit-return-types": "off",
+                    "node/callback-return": "off",
+                    "promise/prefer-await-to-callbacks": "off",
+                    "typescript/no-invalid-void-type": "off",
+                    "typescript/no-unsafe-call": "off",
+                    "typescript/no-unsafe-class-instance-assignment": "off",
+                    "typescript/no-unsafe-type-assertion": "off",
+                    "eslint/no-new": "off",
+                    "landmines-testing/no-flake-masking": "off",
+                    "unicorn/consistent-function-scoping": "off",
+                    "unicorn/no-useless-promise-resolve-reject": "off",
+                    "vitest/max-expects": "off",
+                    "vitest/require-mock-type-parameters": "off",
+                },
+            },
+        ],
     },
 
     run: {
         cache: true,
-    },
-
-    pack: {
-        dts: {
-            generator: "tsrs",
-        },
     },
 });

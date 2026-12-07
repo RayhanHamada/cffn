@@ -1,5 +1,8 @@
 {
     "lsp": {
+        "biome": {
+            "enable_lsp_tasks": false
+        },
         "oxlint": {
             "initialization_options": {
                 "settings": {
