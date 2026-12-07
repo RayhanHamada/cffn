@@ -1,29 +1,85 @@
-# Vite+ Monorepo Starter
+# cffn
 
-A starter for creating a Vite+ monorepo.
+[![CI](https://github.com/RayhanHamada/cffn/actions/workflows/ci.yml/badge.svg)](https://github.com/RayhanHamada/cffn/actions/workflows/ci.yml)
+
+A small, functional API over Cloudflare Durable Objects and Workflows.
+
+```ts
+import { defineDurableObject, defineWorkflow } from "cffn";
+
+export const Counter = defineDurableObject({
+    vars: { hits: 0 },
+    methods: {
+        increment(doCtx, by: number) {
+            doCtx.vars.hits += by;
+
+            return doCtx.vars.hits;
+        },
+    },
+});
+
+export interface OrderParams {
+    readonly orderId: string;
+    readonly amount: number;
+}
+
+export const OrderWorkflow = defineWorkflow<Env, OrderParams>()({
+    steps: {
+        charge: (wf, amount: number) => `receipt:${amount}`,
+    },
+    async run(wf) {
+        return { receipt: await wf.steps.charge(wf.params.amount) };
+    },
+});
+```
+
+Both compile to real Workers classes: `Counter` is a `DurableObject<Env>` subclass and `OrderWorkflow` is a `WorkflowEntrypoint<Env, Params>` subclass. Export them from the Worker and declare them as a Durable Object and Workflow binding.
+
+## Clients
+
+```ts
+import { getDoStub, getWorkflowStub } from "cffn";
+
+export default {
+    async fetch(request: Request, env: Env) {
+        const counter = getDoStub(Counter, env.COUNTER, "global");
+        const hits = await counter.increment(1);
+
+        const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+
+        const instance = await orders.create({
+            params: { orderId: "order-1", amount: 25 },
+        });
+
+        const { status, output } = await instance.status();
+
+        return Response.json({ hits, status, output });
+    },
+};
+```
+
+`getDoStub` exposes each method with `doCtx` removed. `getWorkflowStub` checks `create` params and types `status().output`.
+
+Requires compatibility date `2024-04-03` or later for RPC, and `"types": ["@cloudflare/workers-types"]` wherever `cloudflare:workers` is imported.
+
+Full API: [`packages/cffn/README.md`](packages/cffn/README.md). Runnable Worker: [`examples/playground/README.md`](examples/playground/README.md).
 
 ## Development
 
-- Check everything is ready:
-
 ```bash
-vp run ready
+vp install     # installs every workspace; Node and Bun come from the package.json pins
+bun run ready  # build, check, test: the same gate CI runs
 ```
 
-- Run the tests:
+| Command | Description |
+| --- | --- |
+| `bun run build` | Build every workspace package, including the Worker types `vp check` reads. |
+| `bun run check` | Format, lint, and type-check. |
+| `bun run test` | Test every workspace. |
+| `bun run dev` | Run the playground with `cf dev`. |
 
-```bash
-vp run -r test
-```
+Package-level scripts work too, for example `vp run cffn#test` or `vp run playground#dev`.
 
-- Build the monorepo:
+## CI
 
-```bash
-vp run -r build
-```
-
-- Run the development server:
-
-```bash
-vp run dev
-```
+`.github/workflows/ci.yml` runs build → check → test on `main` pushes, every pull request, and manual dispatch, with `voidzero-dev/setup-vp` installing Vite+ and Node.js 24. The steps pass `--no-cache`: a cached rebuild can skip `cffn/dist` and `.cloudflare/types`, which the next step reads.
