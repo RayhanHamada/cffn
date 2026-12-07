@@ -217,6 +217,7 @@ Takes the definition directly. `Env` defaults to `Cloudflare.Env`, so generated 
 | `init` / `setup` | Runs inside `ctx.blockConcurrencyWhile(...)` before any event. `setup` is an alias; `init` wins. |
 | `alarm` | `(doCtx, alarmInfo?) => void \| Promise<void>`. |
 | `fetch` | `(doCtx, request) => Response \| Promise<Response>`. |
+| `connect` | `(doCtx, socket) => void \| Promise<void>` for inbound raw TCP (`stub.connect(...)`, public beta). |
 | `websocket` | Hibernation handlers: `message`, `close`, `error`. |
 
 Every handler receives a `doCtx`:
@@ -358,18 +359,19 @@ The harness exposes:
 - `doCtx`, `ctx`, `env`, `vars`
 - `ready` (resolves after `init`)
 - `call(name, ...args)` with the same argument/result typing as the definition
-- `alarm(info?)`, `fetch(request)`
+- `alarm(info?)`, `fetch(request)`, `connect(socket)`
 - `websocket.message/close/error`
 
 It includes an in-memory key/value `storage` implementation and a mock `blockConcurrencyWhile`. SQL, sync KV, bookmarks, facets, and real WebSockets are not implemented; supply `options.state` if a test needs a different state surface.
 
 ## Runtime edge cases
 
-- **Hibernation and eviction.** `vars` is per active instance and is lost when the object is evicted or hibernates. Persist durable state in `doCtx.storage`. `init` runs again on construction, so it must be idempotent.
+- **Hibernation and eviction.** `vars` is per active instance and is lost when the object is evicted or hibernates. Persist durable state in `doCtx.storage`. `init` runs again on construction, so it must be idempotent. Cloudflare provides no shutdown hook: write state incrementally instead of flushing on eviction.
 - **Concurrency blocking.** `init` runs inside `ctx.blockConcurrencyWhile(...)`. Do not await an event that requires this same object (for example, an RPC to itself), or construction deadlocks. Keep initialization short.
 - **Alarms.** The handler only runs after `ctx.storage.setAlarm(...)`. `alarmInfo` may be `undefined` under older compatibility dates, and retries invoke the handler again.
-- **WebSockets.** Call `doCtx.ctx.acceptWebSocket(ws)` to enable hibernation handlers. Sockets survive hibernation, but `vars` does not. Use `ws.serializeAttachment(...)` or storage for state that must survive.
+- **Raw TCP.** `connect` is a public beta lifecycle handler. Keep the returned promise pending while the connection is in use: the runtime closes the inbound socket when it settles. Use `stub.connect(address, options)` from the caller side.
+- **WebSockets.** Call `doCtx.ctx.acceptWebSocket(ws)` to enable hibernation handlers. Sockets survive hibernation, but `vars` does not. Use `ws.serializeAttachment(...)` or storage for state that must survive. On compatibility dates before `2026-04-07`, call `ws.close(code, reason)` inside `webSocketClose`; newer dates auto-reply to the close frame.
 - **RPC serialization.** Arguments and results must be structured-cloneable: primitives, plain objects, arrays, `Map`, `Set`, `Date`, `Error`, typed arrays, `Request`, `Response`, `Headers`, and streams. Functions, DOM nodes, and other host objects cannot cross. Validate untrusted input inside the handler; `DoSerializable<T>` is exported as an alias for the Workers serializable check.
-- **Reserved names.** `fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`, `dup`, `constructor`, `then`, and the stub properties `id` and `name` cannot be RPC method names. Use the definition-level `fetch`, `alarm`, and `websocket` fields instead.
+- **Reserved names.** `fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`, `dup`, `constructor`, `then`, and the stub properties `id` and `name` cannot be RPC method names. Use the definition-level `fetch`, `connect`, `alarm`, and `websocket` fields instead.
 - **Stub shape.** Wrappers are prototype methods on the compiled class. Export the class itself; do not re-wrap it or copy methods off the prototype.
 - **Build output.** `cloudflare:workers` stays external in the published bundle and is resolved by the Workers runtime, not by Node.

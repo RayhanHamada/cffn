@@ -197,13 +197,18 @@ describe(defineDurableObject, () => {
         await expect(instance.add(1, 1)).resolves.toBe(7);
     });
 
-    it("wires alarm, fetch, and WebSocket handlers", async () => {
+    it("wires connect, alarm, fetch, and WebSocket handlers", async () => {
         const Events = defineDurableObject({
             vars: () => ({
+                connections: 0,
                 alarms: 0,
                 messages: [] as string[],
                 closed: 0,
+                errors: 0,
             }),
+            connect: (doCtx) => {
+                doCtx.vars.connections++;
+            },
             alarm: async (doCtx, info) => {
                 doCtx.vars.alarms++;
                 await doCtx.storage.put("lastAlarm", info?.scheduledTime ?? 0);
@@ -221,6 +226,9 @@ describe(defineDurableObject, () => {
                 close: (doCtx) => {
                     doCtx.vars.closed++;
                 },
+                error: (doCtx) => {
+                    doCtx.vars.errors++;
+                },
             },
             methods: {
                 snapshot: (doCtx) => doCtx.vars,
@@ -229,6 +237,8 @@ describe(defineDurableObject, () => {
 
         const mockState = state();
         const instance = new Events(mockState, env);
+
+        await instance.connect?.({} as Socket);
 
         await instance.alarm?.({
             isRetry: false,
@@ -246,21 +256,372 @@ describe(defineDurableObject, () => {
         const fakeSocket = {} as WebSocket;
         await instance.webSocketMessage?.(fakeSocket, "ping");
         await instance.webSocketClose?.(fakeSocket, 1000, "done", true);
+        await instance.webSocketError?.(fakeSocket, new Error("boom"));
 
         await expect(instance.snapshot()).resolves.toStrictEqual({
+            connections: 1,
             alarms: 1,
             messages: ["ping"],
             closed: 1,
+            errors: 1,
         });
     });
 
-    it("rejects reserved method names at definition time", () => {
+    it("forwards platform arguments unchanged to lifecycle handlers", async () => {
+        const request = new Request("https://x.test/args");
+        const socket = {} as Socket;
+        const ws = {} as WebSocket;
+        const error = new Error("boom");
+
+        const alarmInfo = {
+            isRetry: true,
+            retryCount: 2,
+            scheduledTime: 99,
+        };
+
+        const seen: unknown[] = [];
+
+        const Args = defineDurableObject({
+            alarm: (_doCtx, info) => {
+                seen.push(info);
+            },
+            fetch: (_doCtx, incoming) => {
+                seen.push(incoming);
+
+                return new Response("ok");
+            },
+            connect: (_doCtx, connection) => {
+                seen.push(connection);
+            },
+            websocket: {
+                message: (_doCtx, webSocket, message) => {
+                    seen.push(webSocket, message);
+                },
+                close: (_doCtx, webSocket, code, reason, wasClean) => {
+                    seen.push(webSocket, code, reason, wasClean);
+                },
+                error: (_doCtx, webSocket, websocketError) => {
+                    seen.push(webSocket, websocketError);
+                },
+            },
+            methods: {},
+        });
+
+        const instance = new Args(state(), env);
+
+        await instance.alarm?.(alarmInfo);
+        await instance.fetch?.(request);
+        await instance.connect?.(socket);
+        await instance.webSocketMessage?.(ws, "text");
+        await instance.webSocketMessage?.(ws, new ArrayBuffer(4));
+        await instance.webSocketClose?.(ws, 1001, "away", false);
+        await instance.webSocketError?.(ws, error);
+
+        expect(seen).toStrictEqual([
+            alarmInfo,
+            request,
+            socket,
+            ws,
+            "text",
+            ws,
+            expect.any(ArrayBuffer),
+            ws,
+            1001,
+            "away",
+            false,
+            ws,
+            error,
+        ]);
+    });
+
+    it("blocks every lifecycle handler until async init resolves", async () => {
+        const { promise: gate, resolve: release } =
+            Promise.withResolvers<void>();
+
+        const events: string[] = [];
+
+        const Blocked = defineDurableObject({
+            init: async () => {
+                await gate;
+                events.push("init");
+            },
+            alarm: () => {
+                events.push("alarm");
+            },
+            fetch: () => {
+                events.push("fetch");
+
+                return new Response("ok");
+            },
+            connect: () => {
+                events.push("connect");
+            },
+            websocket: {
+                message: () => {
+                    events.push("message");
+                },
+                close: () => {
+                    events.push("close");
+                },
+                error: () => {
+                    events.push("error");
+                },
+            },
+            methods: {
+                rpc: () => {
+                    events.push("rpc");
+                },
+            },
+        });
+
+        // Every hook is present on the compiled prototype; the final
+        // `events` assertion catches omissions. The cast exposes them as
+        // non-optional so the invocation array is entirely Promise-typed.
+        interface LifecycleInstance {
+            readonly rpc: () => Promise<void>;
+            readonly alarm: () => Promise<void>;
+            readonly fetch: (request: Request) => Promise<Response>;
+            readonly connect: (socket: Socket) => Promise<void>;
+            readonly webSocketMessage: (
+                ws: WebSocket,
+                message: string | ArrayBuffer
+            ) => Promise<void>;
+            readonly webSocketClose: (
+                ws: WebSocket,
+                code: number,
+                reason: string,
+                wasClean: boolean
+            ) => Promise<void>;
+            readonly webSocketError: (
+                ws: WebSocket,
+                error: unknown
+            ) => Promise<void>;
+        }
+
+        const instance = new Blocked(
+            state(),
+            env
+        ) as unknown as LifecycleInstance;
+
+        const socket = {} as WebSocket;
+
+        const invocations: Promise<unknown>[] = [
+            instance.rpc(),
+            instance.alarm(),
+            instance.fetch(new Request("https://x.test")),
+            instance.connect({} as Socket),
+            instance.webSocketMessage(socket, "ping"),
+            instance.webSocketClose(socket, 1000, "done", true),
+            instance.webSocketError(socket, new Error("boom")),
+        ];
+
+        await expect(
+            Promise.race([Promise.all(invocations), Promise.resolve("pending")])
+        ).resolves.toBe("pending");
+        expect(events).toStrictEqual([]);
+
+        release();
+
+        await Promise.all(invocations);
+        expect(events).toStrictEqual([
+            "init",
+            "rpc",
+            "alarm",
+            "fetch",
+            "connect",
+            "message",
+            "close",
+            "error",
+        ]);
+    });
+
+    it("surfaces init failures through lifecycle handlers", async () => {
+        const Broken = defineDurableObject({
+            init: () => {
+                throw new Error("init failed");
+            },
+            alarm: () => {},
+            fetch: () => new Response("ok"),
+            connect: () => {},
+            websocket: {
+                message: () => {},
+                close: () => {},
+                error: () => {},
+            },
+            methods: {
+                ping: () => "pong",
+            },
+        });
+
+        const instance = new Broken(state(), env);
+        const socket = {} as WebSocket;
+
+        await expect(instance.ping()).rejects.toThrow("init failed");
+        await expect(instance.alarm?.()).rejects.toThrow("init failed");
+        await expect(
+            instance.fetch?.(new Request("https://x.test"))
+        ).rejects.toThrow("init failed");
+        await expect(instance.connect?.({} as Socket)).rejects.toThrow(
+            "init failed"
+        );
+        await expect(
+            instance.webSocketMessage?.(socket, "ping")
+        ).rejects.toThrow("init failed");
+        await expect(
+            instance.webSocketClose?.(socket, 1000, "done", true)
+        ).rejects.toThrow("init failed");
+        await expect(
+            instance.webSocketError?.(socket, new Error("boom"))
+        ).rejects.toThrow("init failed");
+    });
+
+    it("fails construction when the vars factory throws", () => {
+        const BrokenVars = defineDurableObject({
+            vars: () => {
+                throw new Error("vars failed");
+            },
+            methods: {},
+        });
+
+        expect(() => new BrokenVars(state(), env)).toThrow("vars failed");
+    });
+
+    it("propagates errors thrown by lifecycle handlers", async () => {
+        const FailLifecycle = defineDurableObject({
+            alarm: () => {
+                throw new Error("alarm failed");
+            },
+            fetch: () => {
+                throw new Error("fetch failed");
+            },
+            connect: () => {
+                throw new Error("connect failed");
+            },
+            websocket: {
+                message: () => {
+                    throw new Error("message failed");
+                },
+                close: () => {
+                    throw new Error("close failed");
+                },
+                error: () => {
+                    throw new Error("error failed");
+                },
+            },
+            methods: {},
+        });
+
+        const instance = new FailLifecycle(state(), env);
+        const socket = {} as WebSocket;
+
+        await expect(instance.alarm?.()).rejects.toThrow("alarm failed");
+        await expect(
+            instance.fetch?.(new Request("https://x.test"))
+        ).rejects.toThrow("fetch failed");
+        await expect(instance.connect?.({} as Socket)).rejects.toThrow(
+            "connect failed"
+        );
+        await expect(
+            instance.webSocketMessage?.(socket, "ping")
+        ).rejects.toThrow("message failed");
+        await expect(
+            instance.webSocketClose?.(socket, 1000, "done", true)
+        ).rejects.toThrow("close failed");
+        await expect(
+            instance.webSocketError?.(socket, new Error("boom"))
+        ).rejects.toThrow("error failed");
+    });
+
+    it("re-runs init and resets vars when the instance restarts", async () => {
+        const Restart = defineDurableObject({
+            vars: () => ({ hits: 0 }),
+            init: async (doCtx) => {
+                const constructions =
+                    (await doCtx.storage.get<number>("constructions")) ?? 0;
+
+                await doCtx.storage.put("constructions", constructions + 1);
+                doCtx.vars.hits = 100;
+            },
+            methods: {
+                bump: (doCtx) => ++doCtx.vars.hits,
+            },
+        });
+
+        const mockState = state();
+        const first = new Restart(mockState, env);
+
+        await expect(first.bump()).resolves.toBe(101);
+
+        // Hibernation/eviction drops the instance; the next event constructs
+        // a new one against the same storage.
+        const second = new Restart(mockState, env);
+
+        await expect(second.bump()).resolves.toBe(101);
+        await expect(mockState.storage.get("constructions")).resolves.toBe(2);
+    });
+
+    it("keeps setup from overriding init", async () => {
+        const Both = defineDurableObject({
+            vars: () => ({ source: "none" }),
+            init: (doCtx) => {
+                doCtx.vars.source = "init";
+            },
+            setup: (doCtx) => {
+                doCtx.vars.source = "setup";
+            },
+            methods: {
+                source: (doCtx) => doCtx.vars.source,
+            },
+        });
+
+        await expect(new Both(state(), env).source()).resolves.toBe("init");
+    });
+
+    it("rejects calls on instances not constructed by the class", async () => {
+        const orphan = Object.create(Counter.prototype) as {
+            increment: (by: number) => Promise<number>;
+        };
+
+        await expect(orphan.increment(1)).rejects.toThrow(
+            /not constructed by the compiled class/u
+        );
+    });
+
+    it("rejects every reserved lifecycle and stub name as a method", () => {
+        const reserved = [
+            "fetch",
+            "connect",
+            "alarm",
+            "webSocketMessage",
+            "webSocketClose",
+            "webSocketError",
+            "dup",
+            "constructor",
+        ];
+
+        for (const name of reserved) {
+            expect(() =>
+                defineDurableObject({
+                    methods: { [name]: () => {} },
+                })
+            ).toThrow(/reserved/u);
+        }
+
+        for (const name of ["id", "name"]) {
+            expect(() =>
+                defineDurableObject({
+                    methods: { [name]: () => {} },
+                })
+            ).toThrow(/stub/u);
+        }
+
+        // oxlint-disable-next-line unicorn/no-thenable -- verifying the guard for this reserved name is intentional.
+        const thenName = "then";
+
         expect(() =>
             defineDurableObject({
-                methods: {
-                    fetch: () => new Response("no"),
-                },
+                methods: { [thenName]: () => {} },
             })
-        ).toThrow(/reserved/u);
+        ).toThrow(/thenable/u);
     });
 });

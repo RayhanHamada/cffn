@@ -19,7 +19,7 @@ export interface DoContext<Env, Vars> {
     /** The transactional storage handle (`ctx.storage`). */
     readonly storage: DurableObjectStorage;
     /**
-     * Per-instance vars created by the definition's `vars` factory.
+     * Per-instance vars created by the definition's `vars`.
      *
      * This value is lost when the instance is evicted or hibernates. Persist
      * anything that must survive in `storage`.
@@ -90,6 +90,15 @@ export interface DoDefinition<
         doCtx: DoContext<Env, Vars>,
         request: Request
     ) => Response | Promise<Response>;
+    /**
+     * Handles inbound raw TCP connections opened with `stub.connect(...)`.
+     *
+     * Raw TCP is a public beta feature of the Workers runtime.
+     */
+    readonly connect?: (
+        doCtx: DoContext<Env, Vars>,
+        socket: Socket
+    ) => void | Promise<void>;
     /** Handles hibernatable WebSocket events. */
     readonly websocket?: DoWebSocketHandlers<DoContext<Env, Vars>>;
 }
@@ -208,7 +217,7 @@ const assertValidMethodNames = (names: readonly string[]): void => {
 
         if (RESERVED_METHOD_NAMES[name]) {
             throw new Error(
-                `cffn: "${name}" is reserved by Cloudflare Durable Objects and cannot be used as an RPC method. Use the definition-level fetch, alarm, or websocket fields for lifecycle events.`
+                `cffn: "${name}" is reserved by Cloudflare Durable Objects and cannot be used as an RPC method. Use the definition-level fetch, connect, alarm, or websocket fields for lifecycle events.`
             );
         }
     }
@@ -243,6 +252,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
     const initHandler = definition.init ?? definition.setup;
     const alarmHandler = definition.alarm;
     const fetchHandler = definition.fetch;
+    const connectHandler = definition.connect;
     const websocketHandlers = definition.websocket;
     const states = new WeakMap<object, RuntimeState<Env, Vars>>();
 
@@ -313,6 +323,20 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
                 await state.ready;
 
                 return await fetchHandler(state.doCtx, request);
+            },
+        });
+    }
+
+    if (connectHandler !== undefined) {
+        Object.defineProperty(CompiledDurableObject.prototype, "connect", {
+            configurable: true,
+            enumerable: false,
+            writable: true,
+            async value(this: object, socket: Socket) {
+                const state = getState(this);
+                await state.ready;
+
+                await connectHandler(state.doCtx, socket);
             },
         });
     }

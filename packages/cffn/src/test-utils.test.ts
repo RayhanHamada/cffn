@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { defineDurableObject } from "./define.ts";
-import { createTestDoCtx } from "./test-utils.ts";
+import { createMockDurableObjectState, createTestDoCtx } from "./test-utils.ts";
 
 interface TestEnv {
     readonly GREETING: string;
@@ -18,6 +18,7 @@ const Events = defineDurableObject({
         closed: 0,
         errors: 0,
         counter: 0,
+        connections: 0,
     }),
     init: (doCtx) => {
         doCtx.vars.counter = 10;
@@ -25,6 +26,9 @@ const Events = defineDurableObject({
     alarm: async (doCtx, info) => {
         doCtx.vars.alarms++;
         await doCtx.storage.put("alarmAt", info?.scheduledTime ?? 0);
+    },
+    connect: (doCtx) => {
+        doCtx.vars.connections++;
     },
     fetch: async (doCtx, request) =>
         new Response(`${doCtx.env.GREETING}:${new URL(request.url).pathname}`),
@@ -74,14 +78,24 @@ describe(createTestDoCtx, () => {
     it("invokes alarm, fetch, and WebSocket handlers", async () => {
         const test = createTestDoCtx(Events, { env });
 
+        // Older compatibility dates invoke alarm() without AlarmInvocationInfo.
+        await test.alarm();
+
+        expect(test.vars.alarms).toBe(1);
+        await expect(test.ctx.storage.get("alarmAt")).resolves.toBe(0);
+
         await test.alarm({
             isRetry: false,
             retryCount: 0,
             scheduledTime: 4242,
         });
 
-        expect(test.vars.alarms).toBe(1);
+        expect(test.vars.alarms).toBe(2);
         await expect(test.ctx.storage.get("alarmAt")).resolves.toBe(4242);
+
+        await test.connect({} as Socket);
+
+        expect(test.vars.connections).toBe(1);
 
         const response = await test.fetch(
             new Request("https://example.com/path")
@@ -102,6 +116,26 @@ describe(createTestDoCtx, () => {
         expect(test.vars.messages).toStrictEqual(["one", "two"]);
         expect(test.vars.closed).toBe(1);
         expect(test.vars.errors).toBe(1);
+    });
+
+    it("tracks waitUntil promises and tagged hibernatable sockets", async () => {
+        const mockState = createMockDurableObjectState();
+        const tagged = {} as WebSocket;
+        const untagged = {} as WebSocket;
+        const pending = Promise.resolve("done");
+
+        mockState.waitUntil(pending);
+        mockState.acceptWebSocket(tagged, ["room", "user"]);
+        mockState.acceptWebSocket(untagged);
+
+        expect(mockState.pending).toStrictEqual([pending]);
+        expect(mockState.getWebSockets()).toStrictEqual([tagged, untagged]);
+        expect(mockState.getWebSockets("room")).toStrictEqual([tagged]);
+        expect(mockState.getWebSockets("missing")).toStrictEqual([]);
+        expect(mockState.getTags(tagged)).toStrictEqual(["room", "user"]);
+        expect(mockState.getTags(untagged)).toStrictEqual([]);
+
+        await expect(pending).resolves.toBe("done");
     });
 
     it("clones a plain-object vars template per harness", async () => {
@@ -202,6 +236,9 @@ describe(createTestDoCtx, () => {
         await expect(
             test.fetch(new Request("https://example.com"))
         ).rejects.toThrow("no fetch handler");
+        await expect(test.connect({} as Socket)).rejects.toThrow(
+            "no connect handler"
+        );
         await expect(
             test.websocket.message({} as WebSocket, "hi")
         ).rejects.toThrow("no WebSocket message handler");

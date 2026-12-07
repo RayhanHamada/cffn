@@ -29,6 +29,10 @@ export type DoStubSurface<Methods> = {
         input: RequestInfo | URL,
         init?: RequestInit
     ) => Promise<Response>;
+    readonly connect: (
+        address: SocketAddress | string,
+        options?: SocketOptions
+    ) => Socket;
 } & DoPublicMethods<Methods>;
 
 /** Resolves the RPC-side stub surface for a compiled instance type. */

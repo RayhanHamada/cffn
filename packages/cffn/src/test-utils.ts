@@ -16,7 +16,7 @@ export interface TestDoCtxOptions<Env, Vars> {
     readonly env?: Env;
     /** A Durable Object ID or name. Defaults to `"test"`. */
     readonly id?: DurableObjectId | string;
-    /** Overrides the value produced by the definition's `vars` factory. */
+    /** Overrides the value produced by the definition's `vars` source. */
     readonly vars?: Vars;
     /** Overrides merged over the in-memory mock state. */
     readonly state?: Partial<DurableObjectState>;
@@ -70,7 +70,7 @@ export interface TestDoCtx<
     readonly vars: Vars;
     /** Resolves after `init`/`setup` completes; rejects if it throws. */
     readonly ready: Promise<void>;
-    /** Invokes an RPC method by name, applying schema and middleware. */
+    /** Invokes an RPC method by name. */
     readonly call: <Key extends keyof Methods & string>(
         name: Key,
         ...args: MethodArgs<Methods[Key]>
@@ -79,6 +79,8 @@ export interface TestDoCtx<
     readonly alarm: (alarmInfo?: AlarmInvocationInfo) => Promise<void>;
     /** Invokes the definition's fetch handler. */
     readonly fetch: (request: Request) => Promise<Response>;
+    /** Invokes the definition's connect handler. */
+    readonly connect: (socket: Socket) => Promise<void>;
     /** Invokes the definition's WebSocket handlers. */
     readonly websocket: TestWebSocketHandlers;
 }
@@ -273,6 +275,7 @@ export const createMockDurableObjectState = (
 ): MockDoState => {
     const pending: Promise<unknown>[] = [];
     const sockets = new Set<WebSocket>();
+    const socketTags = new WeakMap<WebSocket, readonly string[]>();
     const storage = createTestStorage();
 
     const state = {
@@ -286,11 +289,17 @@ export const createMockDurableObjectState = (
         blockConcurrencyWhile: async <Result>(
             callback: () => Promise<Result>
         ): Promise<Result> => await callback(),
-        acceptWebSocket: (ws: WebSocket) => {
+        acceptWebSocket: (ws: WebSocket, tags: string[] = []) => {
             sockets.add(ws);
+            socketTags.set(ws, tags);
         },
-        getWebSockets: () => [...sockets],
-        getTags: () => [],
+        getWebSockets: (tag?: string) =>
+            tag === undefined
+                ? [...sockets]
+                : [...sockets].filter(
+                      (ws) => socketTags.get(ws)?.includes(tag) === true
+                  ),
+        getTags: (ws: WebSocket) => [...(socketTags.get(ws) ?? [])],
         setWebSocketAutoResponse: () => {},
         getWebSocketAutoResponse: () => null,
         getWebSocketAutoResponseTimestamp: () => null,
@@ -426,6 +435,15 @@ const createTestDoCtxImpl = (
         return await definition.fetch(doCtx, request);
     };
 
+    const connect = async (socket: Socket): Promise<void> => {
+        if (definition.connect === undefined) {
+            throw new Error("cffn: no connect handler is defined.");
+        }
+
+        await ready;
+        await definition.connect(doCtx, socket);
+    };
+
     const websocket: TestWebSocketHandlers = {
         message: async (ws, message) => {
             const handler = definition.websocket?.message;
@@ -470,6 +488,7 @@ const createTestDoCtxImpl = (
         call,
         alarm,
         fetch,
+        connect,
         websocket,
     };
 };

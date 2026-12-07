@@ -124,6 +124,22 @@ describe(getDoStub, () => {
         await expect(value).resolves.toBe(1);
     });
 
+    it("exposes the platform fetch and connect surface", () => {
+        const namespace = {
+            idFromName: vi.fn(() => createId()),
+            get: vi.fn(() => ({})),
+        };
+
+        const counter = getDoStub(Counter, namespace, "global");
+
+        expectTypeOf(counter.fetch).toEqualTypeOf<
+            (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+        >();
+        expectTypeOf(counter.connect).toEqualTypeOf<
+            (address: SocketAddress | string, options?: SocketOptions) => Socket
+        >();
+    });
+
     it("infers the RPC surface and rejects invalid calls", () => {
         const id = createId();
 
