@@ -7,8 +7,8 @@ import {
     type DoDefinition,
     resolveMemory,
 } from "./define.ts";
-import { DO_DEFINITION, resolveMethods, runRpc } from "./rpc.ts";
-import type { DoMethodEntry, DoMethods, RpcDefinition } from "./rpc.ts";
+import { DO_DEFINITION, invokeMethod } from "./rpc.ts";
+import type { DoMethodEntry, DoMethods } from "./rpc.ts";
 
 /** Options for {@link createTestDoCtx}. */
 export interface TestDoCtxOptions<Env, Memory> {
@@ -37,19 +37,19 @@ export interface TestWebSocketHandlers {
     readonly error: (ws: WebSocket, error: unknown) => Promise<void>;
 }
 
-type MethodArgs<Entry> =
-    Entry extends RpcDefinition<never, infer Args, unknown>
-        ? Args
-        : Entry extends (doCtx: never, ...args: infer Args) => unknown
-          ? Args
-          : never;
+type MethodArgs<Entry> = Entry extends (
+    doCtx: never,
+    ...args: infer Args
+) => unknown
+    ? Args
+    : never;
 
-type MethodResult<Entry> =
-    Entry extends RpcDefinition<never, infer _Args, infer Result>
-        ? Awaited<Result>
-        : Entry extends (doCtx: never, ...args: never[]) => infer Result
-          ? Awaited<Result>
-          : never;
+type MethodResult<Entry> = Entry extends (
+    doCtx: never,
+    ...args: never[]
+) => infer Result
+    ? Awaited<Result>
+    : never;
 
 /**
  * A unit-test harness for a compiled Durable Object definition.
@@ -343,7 +343,7 @@ const createTestDoCtxImpl = (
         DoMethods<DoContext<unknown, unknown>>
     >;
 
-    const methods = resolveMethods(definition.methods);
+    const { methods } = definition;
 
     const {
         env: optionEnv,
@@ -404,7 +404,7 @@ const createTestDoCtxImpl = (
 
         await ready;
 
-        return await runRpc(entry, doCtx, args);
+        return await invokeMethod(entry, doCtx, args);
     };
 
     const alarm = async (alarmInfo?: AlarmInvocationInfo): Promise<void> => {

@@ -42,13 +42,7 @@ Use a compatibility date on or after `2024-04-03` to enable JavaScript-native RP
 
 ```ts
 // src/counter.ts
-import {
-    defineDurableObject,
-    rpc,
-    withMiddleware,
-    withSchema,
-    type DoContext,
-} from "cffn";
+import { defineDurableObject } from "cffn";
 
 export interface Env {
     readonly COUNTER: DurableObjectNamespace;
@@ -58,33 +52,6 @@ export interface Env {
 interface CounterMemory {
     hits: number;
 }
-
-const requireGreeting = withMiddleware<DoContext<Env, CounterMemory>>(
-    async (doCtx, _args, next) => {
-        if (doCtx.env.GREETING.length === 0) {
-            throw new Error("GREETING is not configured");
-        }
-
-        return await next();
-    }
-);
-
-const parseAddArgs = withSchema((args) => {
-    const [a, b] = args;
-
-    if (
-        typeof a !== "number" ||
-        typeof b !== "number" ||
-        !Number.isFinite(a) ||
-        !Number.isFinite(b) ||
-        a < 0 ||
-        b < 0
-    ) {
-        throw new Error("arguments must be non-negative finite numbers");
-    }
-
-    return [a, b];
-});
 
 export const Counter = defineDurableObject<Env>()({
     // Per active instance: cloned for each new instance, lost on
@@ -114,15 +81,23 @@ export const Counter = defineDurableObject<Env>()({
             };
         },
 
-        // Wrapped form: middleware and validation can compose here.
-        add: rpc(
-            (doCtx: DoContext<Env, CounterMemory>, a: number, b: number) =>
-                a + b,
-            requireGreeting,
-            parseAddArgs
-        ),
+        add(doCtx, a: number, b: number) {
+            if (doCtx.env.GREETING.length === 0) {
+                throw new Error("GREETING is not configured");
+            }
 
-        // Plain handlers keep contextual typing for doCtx.
+            if (
+                !Number.isFinite(a) ||
+                !Number.isFinite(b) ||
+                a < 0 ||
+                b < 0
+            ) {
+                throw new Error("arguments must be non-negative finite numbers");
+            }
+
+            return a + b;
+        },
+
         reset(doCtx) {
             doCtx.memory.hits = 0;
         },
@@ -236,7 +211,7 @@ Returns a builder. `defineDurableObject({...})` is also accepted as a direct for
 
 | Field | Description |
 | --- | --- |
-| `methods` | Map of RPC handlers `(doCtx, ...args) => result`, or a factory `(rpc) => ({...})`. |
+| `methods` | Map of RPC handlers `(doCtx, ...args) => result`. |
 | `memory` | Per-instance in-memory state: a plain value (cloned per instance) or a `(ctx, env) => Memory` factory. |
 | `init` / `setup` | Runs inside `ctx.blockConcurrencyWhile(...)` before any event. `setup` is an alias; `init` wins. |
 | `alarm` | `(doCtx, alarmInfo?) => void \| Promise<void>`. |
@@ -289,76 +264,6 @@ const Session = defineDurableObject<Env>()({
 A value that cannot be structured-cloned fails at definition time with a message pointing at the factory form. Because a function is always read as a factory, wrap a function you want stored in memory in a factory that returns it: `memory: () => ({ log: (line: string) => console.log(line) })`.
 
 Both forms reset when the instance is evicted or hibernates; persist durable state in `doCtx.storage`.
-
-### `rpc(handler, ...enhancers)`
-
-Wraps a handler with middleware and/or a schema. Enhancers can be passed directly or through an options object:
-
-```ts
-import { rpc, withMiddleware, withSchema, type DoContext } from "cffn";
-
-interface ApiEnv {
-    readonly API_TOKEN?: string;
-    readonly GREETING: string;
-}
-
-const auth = withMiddleware<DoContext<ApiEnv, unknown>>(
-    async (doCtx, _args, next) => {
-        if (doCtx.env.API_TOKEN === undefined) {
-            throw new Error("unauthorized");
-        }
-
-        return await next();
-    }
-);
-
-const parseName = withSchema((args) => {
-    const name = args[0];
-
-    if (typeof name !== "string") {
-        throw new Error("name must be a string");
-    }
-
-    return [name.trim()];
-});
-
-const methods = {
-    greet: rpc(
-        (doCtx: DoContext<ApiEnv, unknown>, name: string) =>
-            `${doCtx.env.GREETING}, ${name}`,
-        auth,
-        parseName
-    ),
-
-    // Options form:
-    farewell: rpc(
-        (doCtx: DoContext<ApiEnv, unknown>, name: string) =>
-            `bye, ${doCtx.env.GREETING}, ${name}`,
-        {
-            middleware: [auth],
-            schema: (args) => [String(args[0])] as [string],
-        }
-    ),
-};
-```
-
-Middleware runs outermost first. `await next()` continues the chain; calling `next(replacementArgs)` replaces the arguments seen by the rest of the chain. Middleware must return the handler's result or throw.
-
-A schema runs before middleware when supplied through `rpc`'s `options.schema`; `withSchema(...)` validates at its position in the enhancer list. A schema can replace the argument tuple, so it is also useful for parsing query/string inputs.
-
-For full contextual typing of `doCtx` inside wrapped handlers, use the methods factory form:
-
-```ts
-const Counter = defineDurableObject<Env>()({
-    memory: { value: 0 },
-    methods: (rpc) => ({
-        add: rpc((doCtx, a: number, b: number) => {
-            doCtx.memory.value = a + b;
-            return doCtx.memory.value;
-        }),
-    }),
-});
-```
 
 ### `getDoStub`
 
@@ -453,7 +358,7 @@ It includes an in-memory key/value `storage` implementation and a mock `blockCon
 - **Concurrency blocking.** `init` runs inside `ctx.blockConcurrencyWhile(...)`. Do not await an event that requires this same object (for example, an RPC to itself), or construction deadlocks. Keep initialization short.
 - **Alarms.** The handler only runs after `ctx.storage.setAlarm(...)`. `alarmInfo` may be `undefined` under older compatibility dates, and retries invoke the handler again.
 - **WebSockets.** Call `doCtx.ctx.acceptWebSocket(ws)` to enable hibernation handlers. Sockets survive hibernation, but `memory` does not. Use `ws.serializeAttachment(...)` or storage for state that must survive.
-- **RPC serialization.** Arguments and results must be structured-cloneable: primitives, plain objects, arrays, `Map`, `Set`, `Date`, `Error`, typed arrays, `Request`, `Response`, `Headers`, and streams. Functions, DOM nodes, and other host objects cannot cross. `DoSerializable<T>` is exported as an alias for the Workers serializable check.
+- **RPC serialization.** Arguments and results must be structured-cloneable: primitives, plain objects, arrays, `Map`, `Set`, `Date`, `Error`, typed arrays, `Request`, `Response`, `Headers`, and streams. Functions, DOM nodes, and other host objects cannot cross. Validate untrusted input inside the handler; `DoSerializable<T>` is exported as an alias for the Workers serializable check.
 - **Reserved names.** `fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`, `dup`, `constructor`, `then`, and the stub properties `id` and `name` cannot be RPC method names. Use the definition-level `fetch`, `alarm`, and `websocket` fields instead.
 - **Stub shape.** Wrappers are prototype methods on the compiled class. Export the class itself; do not re-wrap it or copy methods off the prototype.
 - **Build output.** `cloudflare:workers` stays external in the published bundle and is resolved by the Workers runtime, not by Node.

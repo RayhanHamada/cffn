@@ -24,21 +24,12 @@ export {
 } from "./define.ts";
 
 export {
-    type BoundRpc,
     type DoHandler,
     type DoMethodEntry,
     type DoMethods,
     type DoPublicMethod,
     type DoPublicMethods,
     type DoSerializable,
-    type RpcDefinition,
-    type RpcInput,
-    type RpcMiddleware,
-    type RpcOptions,
-    type RpcSchema,
-    rpc,
-    withMiddleware,
-    withSchema,
 } from "./rpc.ts";
 
 export {

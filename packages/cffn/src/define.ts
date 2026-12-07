@@ -2,12 +2,10 @@ import { DurableObject } from "cloudflare:workers";
 
 import type { DO_METHODS } from "./rpc.ts";
 import {
-    type BoundRpc,
     DO_DEFINITION,
     type DoMethods,
     type DoPublicMethods,
-    resolveMethods,
-    runRpc,
+    invokeMethod,
 } from "./rpc.ts";
 
 /** The per-instance context passed to every handler in a definition. */
@@ -66,21 +64,13 @@ export type DoMemory<Env, Memory> =
     | Memory
     | ((ctx: DurableObjectState, env: Env) => Memory);
 
-/**
- * A functional Durable Object definition.
- *
- * `methods` may be a plain object, or a factory receiving a context-bound
- * `rpc` helper. The factory form preserves contextual typing for `doCtx` when
- * handlers use {@link rpc}.
- */
+/** A functional Durable Object definition. */
 export interface DoDefinition<
     Env,
     Memory,
     Methods extends DoMethods<DoContext<Env, Memory>>,
 > {
-    readonly methods:
-        | Methods
-        | ((rpc: BoundRpc<DoContext<Env, Memory>>) => Methods);
+    readonly methods: Methods;
     /** Creates per-instance in-memory state. See {@link DoMemory}. */
     readonly memory?: DoMemory<Env, Memory>;
     /**
@@ -104,10 +94,7 @@ export interface DoDefinition<
     readonly websocket?: DoWebSocketHandlers<DoContext<Env, Memory>>;
 }
 
-/**
- * The normalized definition stored on a compiled class. `methods` is always a
- * plain object here, whether the input used the factory form or not.
- */
+/** The definition stored on a compiled class. */
 export type CompiledDoDefinition<
     Env,
     Memory,
@@ -255,7 +242,7 @@ const compile = <
 >(
     definition: DoDefinition<Env, Memory, Methods>
 ): DoClass<Env, Memory, Methods> => {
-    const methods = resolveMethods(definition.methods);
+    const { methods } = definition;
     assertValidMethodNames(Object.keys(methods));
 
     const memorySource = definition.memory;
@@ -331,7 +318,7 @@ const compile = <
                 const state = getState(this);
                 await state.ready;
 
-                return await runRpc(entry, state.doCtx, args);
+                return await invokeMethod(entry, state.doCtx, args);
             },
         });
     }
@@ -442,10 +429,7 @@ const compile = <
 
     Object.defineProperty(CompiledDurableObject, DO_DEFINITION, {
         configurable: true,
-        value: {
-            ...definition,
-            methods,
-        } satisfies CompiledDoDefinition<Env, Memory, Methods>,
+        value: definition satisfies CompiledDoDefinition<Env, Memory, Methods>,
     });
 
     return CompiledDurableObject as unknown as DoClass<Env, Memory, Methods>;

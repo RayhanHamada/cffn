@@ -179,16 +179,16 @@ describe(defineDurableObject, () => {
         await expect(test.call("ping")).resolves.toBe(2);
     });
 
-    it("supports the context-bound rpc factory form", async () => {
+    it("supports plain object methods with contextual doCtx typing", async () => {
         const Factory = defineDurableObject<TestEnv>()({
             memory: () => ({ total: 0 }),
-            methods: (rpc) => ({
-                add: rpc((doCtx, a: number, b: number) => {
+            methods: {
+                add(doCtx, a: number, b: number) {
                     doCtx.memory.total += a + b;
 
                     return doCtx.memory.total;
-                }),
-            }),
+                },
+            },
         });
 
         const instance = new Factory(state(), env);

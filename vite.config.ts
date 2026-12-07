@@ -14,7 +14,7 @@ const ADDITIONAL_IGNORE_PATTERNS: string[] = ["**/*.md"];
 
 export default defineProject({
     test: {
-        projects: ["packages/*"],
+        projects: ["packages/*", "examples/*"],
     },
 
     staged: {
@@ -31,7 +31,11 @@ export default defineProject({
     },
 
     lint: {
-        ignorePatterns: [...core.ignorePatterns, ...ADDITIONAL_IGNORE_PATTERNS],
+        ignorePatterns: [
+            ...core.ignorePatterns,
+            ...ADDITIONAL_IGNORE_PATTERNS,
+            "**/.cloudflare/**",
+        ],
         env: core.env,
         extends: [
             core,
