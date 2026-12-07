@@ -1,0 +1,35 @@
+name: CI
+
+on:
+    push:
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        name: Build, check, test
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: voidzero-dev/setup-vp@v1.22.0
+              with:
+                  node-version: "24"
+                  cache: true
+
+            # `cffn` is consumed as a package: the playground imports its
+            # build output, so build before type-checking and testing.
+            - run: vp run -r --no-cache build
+
+            # Type-check the playground against generated Worker types, which
+            # the build emits into `.cloudflare/` (gitignored).
+            - run: vp check
+
+            - run: vp run -r --no-cache test

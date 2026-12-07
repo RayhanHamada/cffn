@@ -1,9 +1,27 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig } from "vite-plus";
+
+/**
+ * Vitest cannot resolve the Workers platform module, so tests run against a
+ * minimal constructor shim. Production builds keep `cloudflare:workers`
+ * external and resolve it from the Workers runtime.
+ */
+const cloudflareWorkersShim = fileURLToPath(
+    new URL("test/cloudflare-workers-shim.ts", import.meta.url).href
+);
 
 export default defineConfig({
     pack: {
-        deps: { resolveDepSubpath: true },
+        deps: {
+            neverBundle: ["cloudflare:workers"],
+            resolveDepSubpath: true,
+        },
         dts: { generator: "tsrs" },
-        exports: true,
+    },
+    test: {
+        alias: {
+            "cloudflare:workers": cloudflareWorkersShim,
+        },
     },
 });
