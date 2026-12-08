@@ -4,8 +4,12 @@ export type DoSerializable<Value> = Rpc.Serializable<Value>;
 /**
  * A Durable Object RPC handler. The generated Durable Object injects `ctx`
  * as the first argument; callers only supply the remaining arguments.
+ *
+ * Handlers are invoked as plain functions, so `this` is `undefined`; the
+ * declared `this: void` makes any use of it a type error.
  */
 export type DoHandler<Ctx, Args extends unknown[], Result> = (
+    this: void,
     ctx: Ctx,
     ...args: Args
 ) => Result | Promise<Result>;
@@ -21,7 +25,11 @@ export const DO_DEFINITION: unique symbol = Symbol.for(
 );
 
 /** A method entry in a Durable Object definition. */
-export type DoMethodEntry<Ctx> = (ctx: Ctx, ...args: never[]) => unknown;
+export type DoMethodEntry<Ctx> = (
+    this: void,
+    ctx: Ctx,
+    ...args: never[]
+) => unknown;
 
 /** A map of method names to handlers. */
 export type DoMethods<Ctx> = Record<string, DoMethodEntry<Ctx>>;

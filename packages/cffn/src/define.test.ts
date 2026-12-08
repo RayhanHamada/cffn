@@ -1,8 +1,13 @@
 /* oxlint-disable vitest/max-expects, vitest/require-mock-type-parameters -- Test bodies intentionally group assertions and use untyped spy mocks. */
 
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
-import { defineDurableObject } from "./define.ts";
+import {
+    type DoContext,
+    type DoDefinition,
+    defineDurableObject,
+} from "./define.ts";
+import type { DoMethods } from "./rpc.ts";
 import { createMockDurableObjectState, createTestDoCtx } from "./test-utils.ts";
 
 interface TestEnv {
@@ -177,6 +182,122 @@ describe(defineDurableObject, () => {
 
         await expect(test.call("ping")).resolves.toBe(1);
         await expect(test.call("ping")).resolves.toBe(2);
+    });
+
+    it("types every handler with this: void", () => {
+        type Definition = DoDefinition<
+            TestEnv,
+            CounterVars,
+            DoMethods<DoContext<TestEnv, CounterVars>>
+        >;
+
+        type WebSocketMessage = NonNullable<
+            NonNullable<Definition["websocket"]>["message"]
+        >;
+
+        // oxlint-disable-next-line anti-slop/require-readable-spacing -- type-level assertions read as one block.
+        expectTypeOf<
+            ThisParameterType<NonNullable<Definition["init"]>>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<NonNullable<Definition["alarm"]>>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<NonNullable<Definition["fetch"]>>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<NonNullable<Definition["connect"]>>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<WebSocketMessage>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<
+                DoMethods<DoContext<TestEnv, CounterVars>>[string]
+            >
+        >().toEqualTypeOf<void>();
+    });
+
+    it("runs every handler with an undefined this", async () => {
+        const methods: unknown[] = [];
+        const lifecycles: unknown[] = [];
+        const websockets: unknown[] = [];
+        const contexts: unknown[] = [];
+
+        const Probe = defineDurableObject({
+            vars: () => ({ hits: 0 }),
+            init(ctx) {
+                // `this` is `void`, which is assignable to `unknown`, so the
+                // receiver can be captured and asserted at runtime.
+                lifecycles.push(this);
+                contexts.push(ctx);
+            },
+            alarm(ctx) {
+                lifecycles.push(this);
+                contexts.push(ctx);
+            },
+            fetch(ctx) {
+                lifecycles.push(this);
+                contexts.push(ctx);
+
+                return new Response(String(ctx.vars.hits));
+            },
+            connect(ctx) {
+                lifecycles.push(this);
+                contexts.push(ctx);
+            },
+            methods: {
+                increment(ctx) {
+                    methods.push(this);
+                    contexts.push(ctx);
+
+                    return ctx.vars.hits + 1;
+                },
+            },
+            websocket: {
+                message(ctx) {
+                    websockets.push(this);
+                    contexts.push(ctx);
+                },
+                close(ctx) {
+                    websockets.push(this);
+                    contexts.push(ctx);
+                },
+                error(ctx) {
+                    websockets.push(this);
+                    contexts.push(ctx);
+                },
+            },
+        });
+
+        const test = createTestDoCtx(Probe, { env });
+
+        await test.ready;
+
+        await test.call("increment");
+
+        await test.alarm();
+
+        await test.fetch(new Request("https://example.com/"));
+
+        await test.connect({} as Socket);
+
+        await test.websocket.message({} as WebSocket, "ping");
+
+        await test.websocket.close({} as WebSocket, 1000, "", true);
+
+        await test.websocket.error({} as WebSocket, new Error("boom"));
+
+        expect(methods).toStrictEqual([undefined]);
+        expect(lifecycles).toStrictEqual([
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+        ]);
+        expect(websockets).toStrictEqual([undefined, undefined, undefined]);
+        expect(contexts).toHaveLength(8);
+        expect(contexts.every((ctx) => ctx === test.ctx)).toBeTruthy();
     });
 
     it("supports plain object methods with contextual ctx typing", async () => {

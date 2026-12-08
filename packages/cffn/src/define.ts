@@ -42,11 +42,13 @@ export interface DoContext<Env, Vars> {
 /** WebSocket event handlers for hibernatable WebSockets. */
 export interface DoWebSocketHandlers<Ctx> {
     readonly message?: (
+        this: void,
         ctx: Ctx,
         ws: WebSocket,
         message: string | ArrayBuffer
     ) => void | Promise<void>;
     readonly close?: (
+        this: void,
         ctx: Ctx,
         ws: WebSocket,
         code: number,
@@ -54,6 +56,7 @@ export interface DoWebSocketHandlers<Ctx> {
         wasClean: boolean
     ) => void | Promise<void>;
     readonly error?: (
+        this: void,
         ctx: Ctx,
         ws: WebSocket,
         error: unknown
@@ -74,7 +77,7 @@ export interface DoWebSocketHandlers<Ctx> {
  */
 export type DoVars<Env, Vars> =
     | Vars
-    | ((state: DurableObjectState, env: Env) => Vars);
+    | ((this: void, state: DurableObjectState, env: Env) => Vars);
 
 /** A functional Durable Object definition. */
 export interface DoDefinition<
@@ -89,16 +92,24 @@ export interface DoDefinition<
      * Runs inside `DurableObjectState.blockConcurrencyWhile(...)` before any RPC, alarm,
      * fetch, or WebSocket event is handled.
      */
-    readonly init?: (ctx: DoContext<Env, Vars>) => void | Promise<void>;
+    readonly init?: (
+        this: void,
+        ctx: DoContext<Env, Vars>
+    ) => void | Promise<void>;
     /** Alias for {@link init}; `init` wins when both are provided. */
-    readonly setup?: (ctx: DoContext<Env, Vars>) => void | Promise<void>;
+    readonly setup?: (
+        this: void,
+        ctx: DoContext<Env, Vars>
+    ) => void | Promise<void>;
     /** Handles scheduled alarms. */
     readonly alarm?: (
+        this: void,
         ctx: DoContext<Env, Vars>,
         alarmInfo: AlarmInvocationInfo | undefined
     ) => void | Promise<void>;
     /** Handles HTTP requests sent to `stub.fetch(...)`. */
     readonly fetch?: (
+        this: void,
         ctx: DoContext<Env, Vars>,
         request: Request
     ) => Response | Promise<Response>;
@@ -108,6 +119,7 @@ export interface DoDefinition<
      * Raw TCP is a public beta feature of the Workers runtime.
      */
     readonly connect?: (
+        this: void,
         ctx: DoContext<Env, Vars>,
         socket: Socket
     ) => void | Promise<void>;

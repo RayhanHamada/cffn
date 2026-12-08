@@ -295,6 +295,7 @@ With `@cloudflare/vitest-plugin` you do not need the alias, and you can test aga
 
 ## Edge cases
 
+- **No `this`.** Handlers are called as plain functions, so `this` is `undefined` inside every handler, `init` included. The types declare `this: void`, which turns `this.something` into a compile error. Read the instance from `ctx`: `ctx.ctx` is the raw `DurableObjectState`, and `ctx.env`, `ctx.id`, `ctx.storage`, and `ctx.vars` are the same values the class holds.
 - **Prototype surface.** Wrappers live on the class prototype, so export the class value itself.
 - **Hibernation.** WebSocket handlers run after a wake, but `vars` starts over. Use attachments or storage.
 - **No shutdown hook.** Write durable state incrementally, because there is no eviction callback to flush it on.
