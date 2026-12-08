@@ -70,11 +70,11 @@ interface CounterVars {
 
 export const Counter = defineDurableObject({
     // Per active instance: cloned for each new instance, lost on
-    // eviction/hibernation. A factory `(ctx, env) => Vars` is also accepted
+    // eviction/hibernation. A factory `(state, env) => Vars` is also accepted
     // for non-cloneable state.
     vars: { hits: 0 } satisfies CounterVars,
 
-    // Runs once inside ctx.blockConcurrencyWhile(...) per construction.
+    // Runs once inside the state's blockConcurrencyWhile(...) per construction.
     // Annotating the context pins Env and Vars for every other handler.
     init: (ctx: DoContext<Env, CounterVars>) => {
         ctx.vars.hits = 0;
@@ -225,19 +225,19 @@ Other details:
 
 ### `defineDurableObject(definition)`
 
-Takes the definition directly. `Env` defaults to `Cloudflare.Env`, so generated Worker binding types flow into every handler without a type argument. To use a hand-written environment type, annotate a handler context, for example `init: (ctx: DoContext<MyEnv, MyVars>) => ...`, or annotate both the `env` parameter and the return type of a `vars` factory (`vars: (_ctx, env: MyEnv): MyVars => ...`). Do not pass only `<MyEnv>` as a type argument: TypeScript fills the remaining generics with their defaults, so `vars` degrades to `undefined` in handlers. The definition supports:
+Takes the definition directly. `Env` defaults to `Cloudflare.Env`, so generated Worker binding types flow into every handler without a type argument. To use a hand-written environment type, annotate a handler context, for example `init: (ctx: DoContext<MyEnv, MyVars>) => ...`, or annotate both the `env` parameter and the return type of a `vars` factory (`vars: (_state, env: MyEnv): MyVars => ...`). Do not pass only `<MyEnv>` as a type argument: TypeScript fills the remaining generics with their defaults, so `vars` degrades to `undefined` in handlers. The definition supports:
 
 | Field | Description |
 | --- | --- |
-| `methods` | Map of RPC handlers `(ctx, ...args) => result`. |
-| `vars` | Per-instance state: a plain value (cloned per instance) or a `(ctx, env) => Vars` factory. |
-| `init` / `setup` | Runs inside `ctx.blockConcurrencyWhile(...)` before any event. `setup` is an alias; `init` wins. |
+| `methods` | Map of RPC handlers `(ctx, ...args) => result`, where `ctx` is the definition's `DoContext`. |
+| `vars` | Per-instance state: a plain value (cloned per instance) or a `(state, env) => Vars` factory. `state` is Cloudflare's `DurableObjectState`. |
+| `init` / `setup` | Runs inside `DurableObjectState.blockConcurrencyWhile(...)` before any event. `setup` is an alias; `init` wins. |
 | `alarm` | `(ctx, alarmInfo?) => void \| Promise<void>`. |
 | `fetch` | `(ctx, request) => Response \| Promise<Response>`. |
 | `connect` | `(ctx, socket) => void \| Promise<void>` for inbound raw TCP (`stub.connect(...)`, public beta). |
 | `websocket` | Hibernation handlers: `message`, `close`, `error`. |
 
-Every handler receives `ctx`:
+Every handler receives `ctx`, the current Durable Object's context. This is not the Workers `ExecutionContext` that a Worker entrypoint receives as its own `ctx`; within a definition, `ctx` is always this interface, and the raw `DurableObjectState` it wraps is `ctx.ctx`.
 
 ```ts
 interface DoContext<Env, Vars> {
@@ -278,8 +278,8 @@ interface SessionVars {
 }
 
 const Session = defineDurableObject({
-    vars: (ctx, env: { readonly GREETING: string }): SessionVars => ({
-        id: ctx.id.toString(),
+    vars: (state, env: { readonly GREETING: string }): SessionVars => ({
+        id: state.id.toString(),
         greeting: env.GREETING,
         cache: new WeakMap<object, string>(),
         log: (line) => console.log(line),
@@ -624,7 +624,7 @@ Always dispose the introspector, either with `await using` (requires `lib: ["esn
 ## Runtime edge cases
 
 - **Hibernation and eviction.** `vars` is per active instance and is lost when the object is evicted or hibernates. Persist durable state in `ctx.storage`. `init` runs again on construction, so it must be idempotent. Cloudflare provides no shutdown hook: write state incrementally instead of flushing on eviction.
-- **Concurrency blocking.** `init` runs inside `ctx.blockConcurrencyWhile(...)`. Do not await an event that requires this same object (for example, an RPC to itself), or construction deadlocks. Keep initialization short.
+- **Concurrency blocking.** `init` runs inside `DurableObjectState.blockConcurrencyWhile(...)`. Do not await an event that requires this same object (for example, an RPC to itself), or construction deadlocks. Keep initialization short.
 - **Alarms.** The handler only runs after `ctx.storage.setAlarm(...)`. `alarmInfo` may be `undefined` under older compatibility dates, and retries invoke the handler again.
 - **Raw TCP.** `connect` is a public beta lifecycle handler. Keep the returned promise pending while the connection is in use: the runtime closes the inbound socket when it settles. Use `stub.connect(address, options)` from the caller side.
 - **WebSockets.** Call `ctx.ctx.acceptWebSocket(ws)` to enable hibernation handlers. Sockets survive hibernation, but `vars` does not. Use `ws.serializeAttachment(...)` or storage for state that must survive. On compatibility dates before `2026-04-07`, call `ws.close(code, reason)` inside `webSocketClose`; newer dates auto-reply to the close frame.

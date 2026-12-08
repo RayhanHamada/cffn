@@ -110,7 +110,7 @@ const FEATURES = [
     {
         icon: Braces,
         title: "Typed RPC by construction",
-        body: "Methods are declared once. The compiled class exposes them, and getDoStub removes ctx while turning every result into Promise<Awaited<Result>>.",
+        body: "Methods are declared once. The compiled class exposes them, and getDoStub removes the definition's ctx while turning every result into Promise<Awaited<Result>>.",
     },
     {
         icon: Layers,
@@ -334,7 +334,7 @@ const Showcase = () => (
                 </p>
                 <ul className="mt-5 space-y-2.5 text-sm">
                     {[
-                        "vars are structured-cloned per instance or built by a (ctx, env) factory",
+                        "vars are structured-cloned per instance or built by a (state, env) factory",
                         "init runs inside blockConcurrencyWhile, before any event",
                         "Reserved lifecycle names are rejected at definition time",
                         "cloudflare:workers stays external in the bundle",

@@ -49,7 +49,7 @@ export const Counter = defineDurableObject({
 });
 ```
 
-Export it from a Worker, then call it through a typed stub. The stub strips `ctx`, so callers only see the arguments you declared.
+Export it from a Worker, then call it through a typed stub. The stub strips the definition's `ctx`, so callers only see the arguments you declared.
 
 ```ts title="src/index.ts"
 import { getDoStub, handlers } from "cffn";

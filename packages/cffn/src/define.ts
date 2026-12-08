@@ -8,9 +8,21 @@ import {
     invokeMethod,
 } from "./rpc.ts";
 
-/** The per-instance context passed to every handler in a definition. */
+/**
+ * The current Durable Object's context, passed to every handler in a
+ * definition.
+ *
+ * This is not the Workers `ExecutionContext`: that object is the `ctx` a
+ * Worker entrypoint receives. A handler's `ctx` is this interface, and the
+ * raw Cloudflare state it wraps is `ctx.ctx`.
+ */
 export interface DoContext<Env, Vars> {
-    /** The underlying Cloudflare Durable Object state. */
+    /**
+     * The underlying Cloudflare `DurableObjectState`.
+     *
+     * Named `ctx.ctx` inside a handler because the handler argument is itself
+     * called `ctx`.
+     */
     readonly ctx: DurableObjectState;
     /** The Worker environment bindings for this instance. */
     readonly env: Env;
@@ -55,14 +67,14 @@ export interface DoWebSocketHandlers<Ctx> {
  *   `structuredClone` for every instance, so instances never share mutable
  *   state. It must be structured-cloneable: no functions, class instances,
  *   or host objects.
- * - A factory `(ctx, env) => Vars` is called once per instance and may build
+ * - A factory `(state, env) => Vars` is called once per instance and may build
  *   anything, including functions, classes, or `WeakMap`s.
  *
  * Either form is discarded when the instance is evicted or hibernates.
  */
 export type DoVars<Env, Vars> =
     | Vars
-    | ((ctx: DurableObjectState, env: Env) => Vars);
+    | ((state: DurableObjectState, env: Env) => Vars);
 
 /** A functional Durable Object definition. */
 export interface DoDefinition<
@@ -74,7 +86,7 @@ export interface DoDefinition<
     /** Creates per-instance state. See {@link DoVars}. */
     readonly vars?: DoVars<Env, Vars>;
     /**
-     * Runs inside `ctx.blockConcurrencyWhile(...)` before any RPC, alarm,
+     * Runs inside `DurableObjectState.blockConcurrencyWhile(...)` before any RPC, alarm,
      * fetch, or WebSocket event is handled.
      */
     readonly init?: (ctx: DoContext<Env, Vars>) => void | Promise<void>;
@@ -165,7 +177,7 @@ export type ClassMethods<Class> =
  */
 export const resolveVars = <Env, Vars>(
     source: DoVars<Env, Vars> | undefined,
-    ctx: DurableObjectState,
+    state: DurableObjectState,
     env: Env
 ): Vars => {
     if (source === undefined) {
@@ -173,16 +185,16 @@ export const resolveVars = <Env, Vars>(
     }
 
     if (typeof source === "function") {
-        const factory = source as (ctx: DurableObjectState, env: Env) => Vars;
+        const factory = source as (state: DurableObjectState, env: Env) => Vars;
 
-        return factory(ctx, env);
+        return factory(state, env);
     }
 
     try {
         return structuredClone(source);
     } catch (error) {
         throw new Error(
-            "cffn: `vars` was given as a value but is not structured-cloneable. Use a factory instead: `vars: (ctx, env) => ({...})`.",
+            "cffn: `vars` was given as a value but is not structured-cloneable. Use a factory instead: `vars: (state, env) => ({...})`.",
             { cause: error }
         );
     }
@@ -243,7 +255,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
             structuredClone(varsSource);
         } catch (error) {
             throw new Error(
-                "cffn: `vars` was given as a value but is not structured-cloneable. Use a factory instead: `vars: (ctx, env) => ({...})`.",
+                "cffn: `vars` was given as a value but is not structured-cloneable. Use a factory instead: `vars: (state, env) => ({...})`.",
                 { cause: error }
             );
         }

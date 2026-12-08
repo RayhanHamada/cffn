@@ -35,6 +35,8 @@ export const OrderWorkflow = defineWorkflow<Env, OrderParams>()({
 
 Both compile to real Workers classes: `Counter` is a `DurableObject<Env>` subclass and `OrderWorkflow` is a `WorkflowEntrypoint<Env, Params>` subclass. Export them from the Worker and declare them as a Durable Object and Workflow binding.
 
+Inside a definition, `ctx` is the current Durable Object's context (`DoContext`), not the Workers `ExecutionContext` a Worker entrypoint receives as its own `ctx`.
+
 ## Clients
 
 ```ts
@@ -58,7 +60,7 @@ export default handlers({
 });
 ```
 
-`handlers` types a functional Worker definition as an `ExportedHandler`, keeping native argument positions. `getDoStub` exposes each method with `ctx` removed. `getWorkflowStub` checks `create` params and types `status().output`.
+`handlers` types a functional Worker definition as an `ExportedHandler`, keeping native argument positions. `getDoStub` exposes each method with the definition's `ctx` removed. `getWorkflowStub` checks `create` params and types `status().output`.
 
 Requires compatibility date `2024-04-03` or later for RPC, and `"types": ["@cloudflare/workers-types"]` wherever `cloudflare:workers` is imported.
 
