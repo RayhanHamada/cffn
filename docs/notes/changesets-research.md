@@ -597,27 +597,46 @@ Key decisions:
   the root Bun `devEngines` pin).
 - **npm auth is a token-gated `.npmrc` step**, not `setup-vp`'s `registry-url`: the latter writes a
   placeholder token into `.npmrc` even on token-less runs, which `vp install` then reads.
+- **`id-token: write` is granted unconditionally.** npm prefers an OIDC exchange over `.npmrc` and
+  silently falls back to the token when no trusted publisher matches, so the permission is harmless
+  before trust is configured and required after (see "Authenticating the publish").
 - `cancel-in-progress: false` because cancelling between "published" and "tagged" is unrecoverable.
 
 The shipped file is `.github/workflows/release.yml`; it passes `actionlint` and was exercised as
 described in "Verification" below.
 
-### Variant: trusted publishing (no `NPM_TOKEN` at all)
+### Authenticating the publish: what the first real run proved
 
-`changesets/action` still runs `npm publish`; npm detects the OIDC environment, exchanges the GitHub
-ID token for a scoped registry credential, and auto-generates provenance. Drop the npm-auth step and
-the `NPM_TOKEN` gate, set `publish-script: vp exec changeset publish` unconditionally, and add:
+The first `Release` run on `main` (workflow run 48038318622, `cffn@0.1.0`) failed at `npm publish`
+with:
 
-```yaml
-        permissions:
-            contents: write
-            pull-requests: write
-            id-token: write # OIDC for trusted publishing + provenance
+```
+└ EOTP: This operation requires a one-time password.
+   Open this URL in your browser to authenticate: https://www.npmjs.com/auth/cli/...
 ```
 
-Configure a trusted publisher on the `cffn` package page for owner `RayhanHamada`, repo `cffn`,
-workflow filename **`release.yml`** (the first publish must succeed within 2 days of creating it).
-This trades the missing-token skip for provenance and removes the token-rotation chore.
+Read what this rules out. `cffn` was found missing in the registry, `EOTP` is not `E401`/`ENEEDAUTH`,
+and modern npm emits an interactive-auth URL only after it accepted the credential. **The token was
+valid; the registry demanded a second factor.** npm's rule: *"All packages now require two-factor
+authentication (2FA) or a granular access token with bypass 2FA enabled for creating and publishing
+packages."* Bypass 2FA is chosen **at token creation** and cannot be changed afterwards, and a GitHub
+runner has no way to answer a one-time password. So a token without that flag can never publish.
+
+Both token paths are also on a clock: bypass-2FA granular tokens lose direct publishing in **January
+2027**, and *"Require two-factor authentication and disallow tokens"* at the package level disables
+granular tokens regardless of their bypass setting.
+
+**Trusted publishing** is the durable answer: npm exchanges the workflow's OIDC token for a short-lived
+credential and attaches provenance automatically (public repo + public package). Requirements: npm CLI
+≥ 11.5.1, Node ≥ 22.14.0 (the runner resolves Node 24.23.0 → npm 11.21.3, so both hold), and
+`id-token: write`, which the shipped workflow now grants.
+
+One bootstrap constraint, verified in the docs and in practice: *"Package must exist: The package you're
+configuring must already exist on the npm registry."* `cffn` is still unpublished (`GET
+https://registry.npmjs.org/cffn` → 404), so trust cannot be registered yet. The first version therefore
+needs a one-off interactive publish by the maintainer, after which trusted publishing is registered and
+the workflow takes over. A new trust record expires if it does not complete a successful publish within
+2 days, so create it after the package exists and the workflow is on `main`.
 
 ## Verification performed
 
@@ -634,7 +653,11 @@ This trades the missing-token skip for provenance and removes the token-rotation
   `.npmrc` the same command failed `ENEEDAUTH`, which is why auth is token-gated.
 - `npm publish --dry-run` in `packages/cffn` with `NPM_CONFIG_FORCE=true` → tarball contains
   `dist/index.mjs`, `dist/index.d.mts`, `package.json`; `prepublishOnly` built `dist` first.
-- Not executed: the workflow itself on GitHub Actions (local only; no runner here).
+- First real workflow run (48038318622, on `main` after the Version Packages PR merged): the version
+  PR flow, registry lookup, tarball build, and `.npmrc` auth all worked; `npm publish` ended in
+  `EOTP`. That is the registry demanding a second factor, i.e. an account/token setting, not a defect
+  in the workflow. Fix path documented under "Authenticating the publish".
+- `actionlint` still passes with `id-token: write` added.
 
 ## Decisions
 

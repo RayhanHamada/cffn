@@ -107,6 +107,11 @@ Publishing uses [Changesets](https://changesets.dev). `packages/cffn` is the onl
 2. On `main`, `.github/workflows/release.yml` opens or updates a **Version Packages** PR with the bump and `CHANGELOG.md` entry.
 3. Merge that PR to release: the action publishes any version missing from the registry, pushes the `cffn@x.y.z` tag, and creates the GitHub release.
 
-Add the `NPM_TOKEN` repository secret (an npm automation token) to enable publishing. When it is absent, the workflow still opens Version Packages PRs, and merging one neither publishes nor fails — the release resumes once the secret is added.
+Publishing authenticates in one of two ways:
+
+- **Trusted publishing (recommended).** On npmjs.com → `cffn` → Settings → Trusted publishing, add a GitHub Actions publisher for repository `RayhanHamada/cffn`, workflow `release.yml`, with **`npm publish` allowed** (not just stage). No secret is needed: npm exchanges the workflow's OIDC token for a short-lived credential and attaches provenance automatically. Trust can only be registered once the package exists, so the first version must be published another way.
+- **`NPM_TOKEN`.** Any other token is rejected with `EOTP`/`E401` unless it was created with **Bypass 2FA** enabled (GitHub Actions has no way to answer a one-time password). This path is deprecated: npm removes direct publishing with bypass-2FA tokens in January 2027.
+
+When neither is configured, the workflow still opens Version Packages PRs, and merging one neither publishes nor fails — the release resumes once authentication is available.
 
 `NPM_CONFIG_FORCE` is set on the release step: `changeset publish` shells out to `npm`, and the root `devEngines.packageManager` pins Bun, which npm refuses to satisfy (`EBADDEVENGINES`). Changesets still checks the registry first, so already-published versions are never republished.
