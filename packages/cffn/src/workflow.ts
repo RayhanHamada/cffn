@@ -63,6 +63,7 @@ export type WorkflowStepHandler<
     Args extends unknown[],
     Result,
 > = (
+    this: void,
     wf: WorkflowStepContext<Env, Params>,
     ...args: Args
 ) => Result | Promise<Result>;
@@ -90,6 +91,7 @@ export interface WorkflowStepDefinition<
      * start order when the instance is terminated with `rollback: true`.
      */
     readonly rollback?: (
+        this: void,
         wf: WorkflowContext<Env, Params>,
         rollback: WorkflowRollbackContext
     ) => void | Promise<void>;
@@ -177,6 +179,7 @@ export type WorkflowRunHandler<
     Steps extends WorkflowSteps<Env, Params> = WorkflowSteps<Env, Params>,
     Output = unknown,
 > = (
+    this: void,
     wf: WorkflowRunContext<Env, Params, Steps>,
     event: Readonly<WorkflowEvent<Params>>,
     step: WorkflowStep
@@ -202,6 +205,7 @@ export interface WorkflowDefinition<
      * native `WorkflowEntrypoint.run`, plus the `wf` context.
      */
     readonly run: (
+        this: void,
         wf: WorkflowRunContext<Env, Params, Steps>,
         event: Readonly<WorkflowEvent<Params>>,
         step: WorkflowStep
@@ -210,14 +214,21 @@ export interface WorkflowDefinition<
      * Constructor hook, run once per instance lifetime before `start`/`run`.
      * It runs again after hibernation or a restart, so keep it idempotent.
      */
-    readonly init?: (wf: WorkflowInitContext<Env>) => void | Promise<void>;
+    readonly init?: (
+        this: void,
+        wf: WorkflowInitContext<Env>
+    ) => void | Promise<void>;
     /** Alias for {@link init}; `init` wins when both are provided. */
-    readonly setup?: (wf: WorkflowInitContext<Env>) => void | Promise<void>;
+    readonly setup?: (
+        this: void,
+        wf: WorkflowInitContext<Env>
+    ) => void | Promise<void>;
     /**
      * Runs after `init` and before `run` on every engine lifetime, including
      * replays after hibernation. Put side effects in declared steps.
      */
     readonly onStart?: (
+        this: void,
         wf: WorkflowRunContext<Env, Params, Steps>
     ) => void | Promise<void>;
     /**
@@ -226,6 +237,7 @@ export interface WorkflowDefinition<
      * invokes {@link onError}.
      */
     readonly onComplete?: (
+        this: void,
         wf: WorkflowRunContext<Env, Params, Steps>,
         output: Awaited<Output>
     ) => void | Promise<void>;
@@ -234,6 +246,7 @@ export interface WorkflowDefinition<
      * error is rethrown after the hook settles.
      */
     readonly onError?: (
+        this: void,
         wf: WorkflowRunContext<Env, Params, Steps>,
         error: unknown
     ) => void | Promise<void>;

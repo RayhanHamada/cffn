@@ -245,5 +245,6 @@ Always dispose the introspector, either with `await using` (which needs `lib: ["
 
 - **At least one step.** A valid Workflow runs at least one step. A `run` that only returns a value errors at runtime.
 - **Deterministic names.** Inside loops, use `wf.runStep(...)` rather than interpolating timestamps or random values.
+- **No `this`.** Handlers are called as plain functions, so `this` is `undefined` inside every step and lifecycle hook. The types declare `this: void`, which turns `this.something` into a compile error. Use the `wf` argument instead: `wf.env`, `wf.params`, `wf.steps`, `wf.runStep(...)`.
 - **`init` re-runs.** After hibernation or a restart it runs again, so keep it idempotent.
 - **Name pairing.** `exports.workflow({ name })` and `bindings.workflow({ name, ... })` must match.

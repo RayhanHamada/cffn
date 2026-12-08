@@ -2,9 +2,13 @@
 
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
-import { defineWorkflow } from "./workflow.ts";
+import {
+    type WorkflowDefinition,
+    type WorkflowSteps,
+    defineWorkflow,
+} from "./workflow.ts";
 
 type StepArgs = unknown[];
 
@@ -434,5 +438,105 @@ describe(defineWorkflow, () => {
         expect(Object.getPrototypeOf(Workflow.prototype)).toBe(
             WorkflowEntrypoint.prototype
         );
+    });
+
+    it("types every handler with this: void", () => {
+        type Definition = WorkflowDefinition<
+            TestEnv,
+            { id: string },
+            WorkflowSteps<TestEnv, { id: string }>,
+            unknown
+        >;
+
+        type Step = NonNullable<Definition["steps"]>[string];
+
+        expectTypeOf<
+            ThisParameterType<NonNullable<Definition["init"]>>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<NonNullable<Definition["run"]>>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<NonNullable<Definition["onStart"]>>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<NonNullable<Definition["onComplete"]>>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<NonNullable<Definition["onError"]>>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<Extract<Step, (...args: never[]) => unknown>>
+        >().toEqualTypeOf<void>();
+        expectTypeOf<
+            ThisParameterType<
+                NonNullable<
+                    Extract<Step, { readonly run: unknown }>["rollback"]
+                >
+            >
+        >().toEqualTypeOf<void>();
+    });
+
+    it("runs every handler with an undefined this", async () => {
+        const lifecycle: unknown[] = [];
+        const step: unknown[] = [];
+        const contexts: unknown[] = [];
+
+        const Workflow = defineWorkflow<TestEnv, { id: string }>()({
+            init(wf) {
+                // `this` is `void`, which is assignable to `unknown`, so the
+                // receiver can be captured and asserted at runtime.
+                lifecycle.push(this);
+                contexts.push(wf.env);
+            },
+            steps: {
+                load(wf) {
+                    step.push(this);
+                    contexts.push(wf);
+
+                    return 1;
+                },
+            },
+            onStart(wf) {
+                lifecycle.push(this);
+                contexts.push(wf);
+            },
+            run(wf) {
+                lifecycle.push(this);
+                contexts.push(wf);
+
+                void wf.steps.load();
+
+                return { loaded: wf.params.id };
+            },
+            onComplete(wf, output) {
+                lifecycle.push(this);
+                contexts.push(wf, output);
+            },
+            onError(wf, error) {
+                lifecycle.push(this);
+                contexts.push(wf, error);
+            },
+        });
+
+        const instance = new Workflow(createExecutionContext(), env);
+        const { step: nativeStep } = createStepHarness();
+
+        await instance.run(createEvent({ id: "one" }), nativeStep);
+
+        expect(lifecycle).toStrictEqual([
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+        ]);
+        expect(step).toStrictEqual([undefined]);
+        expect(contexts[0]).toBe(env);
+        expect(contexts[1]).toMatchObject({ instanceId: "instance-1" });
+        expect(contexts[2]).toMatchObject({ instanceId: "instance-1" });
+        expect(contexts[3]).toMatchObject({ instanceId: "instance-1" });
+        expect(contexts[4]).toMatchObject({ instanceId: "instance-1" });
+        expect(contexts[5]).toStrictEqual({ loaded: "one" });
+        expect(contexts).toHaveLength(6);
     });
 });

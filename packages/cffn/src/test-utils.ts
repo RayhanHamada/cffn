@@ -414,32 +414,42 @@ const createTestDoCtxImpl = (
         return await invokeMethod(entry, ctx, args);
     };
 
+    // Handlers are copied into locals before the call. Calling
+    // `definition.alarm(ctx, ...)` would pass the definition object as `this`,
+    // but the compiled class invokes every handler detached, so `this` is
+    // `undefined` there. Copying keeps the harness faithful.
     const alarm = async (alarmInfo?: AlarmInvocationInfo): Promise<void> => {
-        if (definition.alarm === undefined) {
+        const handler = definition.alarm;
+
+        if (handler === undefined) {
             throw new Error("cffn: no alarm handler is defined.");
         }
 
         await ready;
-        await definition.alarm(ctx, alarmInfo);
+        await handler(ctx, alarmInfo);
     };
 
     const fetch = async (request: Request): Promise<Response> => {
-        if (definition.fetch === undefined) {
+        const handler = definition.fetch;
+
+        if (handler === undefined) {
             throw new Error("cffn: no fetch handler is defined.");
         }
 
         await ready;
 
-        return await definition.fetch(ctx, request);
+        return await handler(ctx, request);
     };
 
     const connect = async (socket: Socket): Promise<void> => {
-        if (definition.connect === undefined) {
+        const handler = definition.connect;
+
+        if (handler === undefined) {
             throw new Error("cffn: no connect handler is defined.");
         }
 
         await ready;
-        await definition.connect(ctx, socket);
+        await handler(ctx, socket);
     };
 
     const websocket: TestWebSocketHandlers = {
