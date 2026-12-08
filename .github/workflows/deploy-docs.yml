@@ -5,6 +5,7 @@ on:
         branches: [main]
         paths:
             - "apps/docs/**"
+            - "skills/**"
             - ".github/workflows/deploy-docs.yml"
     workflow_dispatch:
 
