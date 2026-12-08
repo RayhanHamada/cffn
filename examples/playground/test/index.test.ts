@@ -1,4 +1,4 @@
-import { getDoStub } from "cffn";
+import { getDoStub } from "@cffn/cffn";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vite-plus/test";

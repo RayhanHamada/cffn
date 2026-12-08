@@ -21,7 +21,7 @@ import {
 import { baseOptions } from "@/lib/layout.shared";
 import { gitConfig } from "@/lib/shared";
 
-const HERO_CODE = `import { defineDurableObject, getDoStub } from "cffn";
+const HERO_CODE = `import { defineDurableObject, getDoStub } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
   vars: { hits: 0 },
@@ -72,7 +72,7 @@ const DURABLE_OBJECT_CODE = `export const Counter = defineDurableObject({
   },
 });`;
 
-const WORKFLOW_CODE = `import { defineWorkflow } from "cffn";
+const WORKFLOW_CODE = `import { defineWorkflow } from "@cffn/cffn";
 
 export const OrderWorkflow = defineWorkflow<
   Env,
@@ -95,7 +95,7 @@ export const OrderWorkflow = defineWorkflow<
   },
 });`;
 
-const STUB_CODE = `import { getDoStub, getWorkflowStub } from "cffn";
+const STUB_CODE = `import { getDoStub, getWorkflowStub } from "@cffn/cffn";
 
 const counter = getDoStub(Counter, env.COUNTER, "global");
 const hits = await counter.increment(1);

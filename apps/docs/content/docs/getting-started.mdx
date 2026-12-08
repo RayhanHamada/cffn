@@ -3,7 +3,7 @@ title: Getting started
 description: Install cffn, declare a Durable Object, export it from a Worker, and run it locally.
 ---
 
-This guide takes you from an empty project to a working Durable Object. You will install cffn, describe an object, export it from a Worker, and call it through a typed stub.
+This guide takes you from an empty project to a working Durable Object. You will install `@cffn/cffn`, describe an object, export it from a Worker, and call it through a typed stub.
 
 <Steps>
     <Step>
@@ -16,35 +16,35 @@ Pick the command for the package manager your project already uses. All of them 
     <Tab value="npm">
 
 ```bash
-npm install cffn
+npm install @cffn/cffn
 ```
 
     </Tab>
     <Tab value="pnpm">
 
 ```bash
-pnpm add cffn
+pnpm add @cffn/cffn
 ```
 
     </Tab>
     <Tab value="yarn">
 
 ```bash
-yarn add cffn
+yarn add @cffn/cffn
 ```
 
     </Tab>
     <Tab value="bun">
 
 ```bash
-bun add cffn
+bun add @cffn/cffn
 ```
 
     </Tab>
     <Tab value="Vite+">
 
 ```bash
-vp add cffn
+vp add @cffn/cffn
 ```
 
     </Tab>
@@ -71,7 +71,7 @@ cffn imports `DurableObject` from `cloudflare:workers`. If you use the `cf` CLI,
 Start with the state and the methods you need. `defineDurableObject` turns this description into a real class.
 
 ```ts title="src/counter.ts"
-import { defineDurableObject } from "cffn";
+import { defineDurableObject } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
@@ -96,7 +96,7 @@ export const Counter = defineDurableObject({
 The runtime finds Durable Object classes by their export name, so the compiled class has to be a module export.
 
 ```ts title="src/index.ts"
-import { getDoStub, handlers } from "cffn";
+import { getDoStub, handlers } from "@cffn/cffn";
 
 import { Counter } from "./counter.ts";
 

@@ -12,7 +12,7 @@ Install with `npx skills@latest add rayhanhamada/cffn`. This page is the `cffn-w
 ## Definition
 
 ```ts
-import { defineWorkflow } from "cffn";
+import { defineWorkflow } from "@cffn/cffn";
 
 export interface OrderParams {
     readonly orderId: string;
@@ -127,7 +127,7 @@ Rollback handlers run in reverse step-start order when the instance fails or is 
 ## Typed clients
 
 ```ts
-import { getWorkflowStub } from "cffn";
+import { getWorkflowStub } from "@cffn/cffn";
 
 const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
 

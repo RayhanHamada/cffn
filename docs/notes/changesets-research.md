@@ -1,6 +1,6 @@
-# Changesets + `changesets/action`: research for publishing `cffn`
+# Changesets + `changesets/action`: research for publishing `@cffn/cffn`
 
-Research target: how to publish `packages/cffn` (npm name `cffn`, currently `0.0.0`) from a Bun-workspaces
+Research target: how to publish `packages/cffn` (npm name `@cffn/cffn`) from a Bun-workspaces
 monorepo with `changesets/action`, and what to configure in this repo
 (`RayhanHamada/cffn`, default branch `main`, Node 24 in CI, Bun 1.4.5, `voidzero-dev/setup-vp`).
 
@@ -106,7 +106,7 @@ Caveats worth knowing:
   the publish job needs a working, authenticated **npm** (provided by the Node install in CI), and
   `bun publish` is never invoked.
 - Tag format: `buildGitTag()` yields `` `${name}@${version}` `` for any non-`root` tool, so Bun
-  workspaces get `cffn@0.1.0`, not `v0.1.0`
+  workspaces get `@cffn/cffn@0.1.0`, not `v0.1.0`
   (<https://github.com/changesets/changesets/blob/main/packages/cli/src/utils/gitTags.ts>).
 
 ---
@@ -132,7 +132,7 @@ it to be ignored.
 | `commit` | `boolean \| string \| [string, opts]` | `false` | Auto-commits from `changeset add`/`version`. **Leave `false` with the action** — the action makes its own `Version Packages` commit. `true` implies `["@changesets/cli/commit", {"skipCI": "version"}]`, which injects `[skip ci]`. |
 | `fixed` | `string[][]` | `[]` | Lockstep versioning groups. Not wanted for one public package. |
 | `linked` | `string[][]` | `[]` | Shared-version groups without forcing bumps. Not wanted. |
-| `access` | `"restricted" \| "public"` | `"restricted"` | Changesets' docs: with `restricted`, packages "will be published as private, requiring log in to an npm account with access to install"; they also say *"For most cases you will want to set this to `public`"*. `cffn` is public, so use `public`. |
+| `access` | `"restricted" \| "public"` | `"restricted"` | Changesets' docs: with `restricted`, packages "will be published as private, requiring log in to an npm account with access to install"; they also say *"For most cases you will want to set this to `public`"*. The package is public, so use `public`. |
 | `baseBranch` | `string` | `"main"` | Used for `--since` comparisons and the version branch base. `main` here. |
 | `updateInternalDependencies` | `"patch" \| "minor"` | `"patch"` | Whether workspace-internal ranges get rewritten on patch bumps. |
 | `ignore` | `string[]` | `[]` | **Temporary** release skips. Do **not** use it for the private apps/examples. |
@@ -201,7 +201,7 @@ Every other field is left at its default. Notes:
   <https://changesets.dev/guide/config#access>), but it makes the intent explicit and protects any
   future unscoped package.
 - `bumpVersionsWithWorkspaceProtocolOnly: true` matters because `examples/playground` declares
-  `"cffn": "workspace:*"`; it keeps range rewrites scoped to workspace-protocol deps.
+  `"@cffn/cffn": "workspace:*"`; it keeps range rewrites scoped to workspace-protocol deps.
 - If you prefer a changelog that works **without** a GitHub token (see §5), swap the first entry for
   `"@changesets/cli/changelog"` and drop the `@changesets/changelog-github` dependency.
 
@@ -331,7 +331,7 @@ This is the mechanism you must not get wrong:
    ```
    (<https://github.com/changesets/changesets/blob/main/packages/cli/src/cli.ts>)
 3. Whenever the CLI creates a tag it appends one NDJSON line
-   `{"type":"git-tag","tag":"cffn@0.1.0","packageName":"cffn"}`
+   `{"type":"git-tag","tag":"@cffn/cffn@0.1.0","packageName":"@cffn/cffn"}`
    (`createGitTags()` → `opts.reporter?.write({...})` in
    `packages/cli/src/commands/git-tag/utils.ts`; writer in `packages/cli/src/utils/output.ts`).
 4. The action parses those lines; **`published` is `true` iff at least one `git-tag` event was
@@ -516,7 +516,7 @@ action v2; only the auth block in the workflow changes.
    (`packages/cli/src/commands/publish/README.md`). One broken package blocks downstream ones. On the
    PR side, the body is hard-capped at 60 000 characters by GitHub
    (`body is too long (maximum is 65536 characters)`) and the action degrades the content in two
-   stages. Neither matters much with a single package, but matters if `cffn` gains siblings.
+   stages. Neither matters much with a single package, but matters if the package gains siblings.
 
 8. **`ignore` is not the tool for private packages.** See §2: private packages are skipped by
    `shouldSkipPackage`; `ignore` is *"designed for temporary use"*, and mixing an ignored package with
@@ -546,9 +546,13 @@ action v2; only the auth block in the workflow changes.
     `"engines": { "node": ">=22.18.0" }` and CI uses Node 24, so it is compatible. Do not run the CLI
     on Node 20.
 
-13. **First publication details for `cffn`.** The name is currently **unclaimed** on npm
-    (`GET https://registry.npmjs.org/cffn` → 404). Starting at `0.0.0`, a first `patch` changeset
-    yields `0.0.1`; use a `minor` changeset if you want the first public release to be `0.1.0`.
+13. **First publication details for `@cffn/cffn`.** The unscoped name `cffn` is rejected by the
+    registry as confusable with `cfb`/`cn`/`cron` (`403 Package name too similar`), so the package is
+    scoped. `@cffn/cffn` is unclaimed, but the `@cffn` scope must exist as an npm organization before
+    the first publish (`GET /-/org/cffn/user` → 404 `Scope not found`). The package itself is
+    unpublished (`GET https://registry.npmjs.org/@cffn%2Fcffn` → 404). Starting at `0.0.0`, a first
+    `patch` changeset yields `0.0.1`; use a `minor` changeset if you want the first public release to
+    be `0.1.0`.
 
 14. **Initialise the folder properly.** There is no `.changeset/` directory yet. Either run
     `vp exec changeset init` or hand-write `config.json` (as shipped; validated with
@@ -607,7 +611,7 @@ described in "Verification" below.
 
 ### Authenticating the publish: what the first real run proved
 
-The first `Release` run on `main` (workflow run 48038318622, `cffn@0.1.0`) failed at `npm publish`
+The first `Release` run on `main` (workflow run 48038318622, `@cffn/cffn@0.1.0` attempt) failed at `npm publish`
 with:
 
 ```
@@ -615,7 +619,7 @@ with:
    Open this URL in your browser to authenticate: https://www.npmjs.com/auth/cli/...
 ```
 
-Read what this rules out. `cffn` was found missing in the registry, `EOTP` is not `E401`/`ENEEDAUTH`,
+Read what this rules out. `@cffn/cffn` was found missing in the registry, `EOTP` is not `E401`/`ENEEDAUTH`,
 and modern npm emits an interactive-auth URL only after it accepted the credential. **The token was
 valid; the registry demanded a second factor.** npm's rule: *"All packages now require two-factor
 authentication (2FA) or a granular access token with bypass 2FA enabled for creating and publishing
@@ -632,8 +636,8 @@ credential and attaches provenance automatically (public repo + public package).
 `id-token: write`, which the shipped workflow now grants.
 
 One bootstrap constraint, verified in the docs and in practice: *"Package must exist: The package you're
-configuring must already exist on the npm registry."* `cffn` is still unpublished (`GET
-https://registry.npmjs.org/cffn` → 404), so trust cannot be registered yet. The first version therefore
+configuring must already exist on the npm registry."* The package is still unpublished (`GET
+https://registry.npmjs.org/@cffn%2Fcffn` → 404), so trust cannot be registered yet. The first version therefore
 needs a one-off interactive publish by the maintainer, after which trusted publishing is registered and
 the workflow takes over. A new trust record expires if it does not complete a successful publish within
 2 days, so create it after the package exists and the workflow is on `main`.
@@ -643,13 +647,13 @@ the workflow takes over. A new trust record expires if it does not complete a su
 - `actionlint .github/workflows/release.yml` → exit 0.
 - `vp exec changeset status` with the shipped config → valid config, no changesets.
 - `changeset publish-plan` → **exit 1** without a bypass, prints `Invalid name "bun" does not match
-  "npm"`; **exit 0** with `NPM_CONFIG_FORCE=true`, reporting `cffn@0.0.0` unpublished (pitfall 15).
+  "npm"`; **exit 0** with `NPM_CONFIG_FORCE=true`, reporting `@cffn/cffn@0.0.0` unpublished (pitfall 15).
 - `changeset version` in a scratch copy with git history, one `minor` changeset, and a real
-  `GITHUB_TOKEN` → `cffn` 0.0.0 → 0.1.0, `packages/cffn/CHANGELOG.md` written, `apps/*` and
+  `GITHUB_TOKEN` → `@cffn/cffn` 0.0.0 → 0.1.0, `packages/cffn/CHANGELOG.md` written, `apps/*` and
   `examples/*` untouched (private packages are skipped).
 - Full publish path against a local stub registry: `changeset publish` → `npm info` 404 → `npm publish`
   succeeded → local git tag → `CHANGESETS_OUTPUT` emitted
-  `{"type":"git-tag","tag":"cffn@0.1.0","packageName":"cffn"}`, the exact event v2 parses. Without
+  `{"type":"git-tag","tag":"@cffn/cffn@0.1.0","packageName":"@cffn/cffn"}`, the exact event v2 parses. Without
   `.npmrc` the same command failed `ENEEDAUTH`, which is why auth is token-gated.
 - `npm publish --dry-run` in `packages/cffn` with `NPM_CONFIG_FORCE=true` → tarball contains
   `dist/index.mjs`, `dist/index.d.mts`, `package.json`; `prepublishOnly` built `dist` first.
@@ -709,5 +713,5 @@ PRs keep working. Documented in `README.md` under "Releasing".
   (the action creates the Version Packages PR with `GITHUB_TOKEN`).
 - Add the `NPM_TOKEN` repository secret to enable publishing. Optionally a PAT/GitHub App token as
   `github-token` so the version PR triggers CI (pitfall 2).
-- First release: commit a changeset (`vp exec changeset`, choose `minor` for `0.1.0`); the `cffn` name
-  is currently unclaimed on npm (registry 404).
+- First release: create the `@cffn` npm organization, publish once interactively, then commit a
+  changeset (`vp exec changeset`, choose `minor` for `0.1.0`).

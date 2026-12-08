@@ -2,7 +2,7 @@
 name: cffn-worker-handlers
 description: Type a Cloudflare Worker default export with cffn's handlers helper. Use when writing a Worker fetch/scheduled/queue/email/tail/trace/tailStream/connect/test handler, pinning `Env` or queue message types, or deciding whether handlers is needed at all.
 license: MIT
-compatibility: Requires the cffn package and a Workers project with `cloudflare:workers` types.
+compatibility: Requires the @cffn/cffn package and a Workers project with `cloudflare:workers` types.
 metadata:
   author: RayhanHamada
   version: "0.2.0"
@@ -15,7 +15,7 @@ metadata:
 The `ctx` here is the Workers `ExecutionContext` — `waitUntil`, `passThroughOnException`, `props`, `exports`. That is a different `ctx` from the `DoContext` a cffn Durable Object handler receives (`vars`, `id`, `storage`).
 
 ```ts
-import { handlers } from "cffn";
+import { handlers } from "@cffn/cffn";
 
 export default handlers({
     async fetch(request, env) {
@@ -71,7 +71,7 @@ Every field is optional and matches the native `ExportedHandler` member; omitted
 - **`tailStream`**: returns a handler object for the rest of the stream, or `undefined` to skip it.
 
 ```ts
-import { handlers } from "cffn";
+import { handlers } from "@cffn/cffn";
 
 interface MyEnv {
     readonly GREETING: string;

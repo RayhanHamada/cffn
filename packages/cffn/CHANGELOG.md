@@ -1,4 +1,4 @@
-# cffn
+# @cffn/cffn
 
 ## 0.1.0
 

@@ -12,7 +12,7 @@ Two layers: `createTestDoCtx` for a fast in-memory unit test of one definition, 
 ## Unit tests with `createTestDoCtx`
 
 ```ts
-import { createTestDoCtx } from "cffn";
+import { createTestDoCtx } from "@cffn/cffn";
 import { expect, it } from "vitest";
 
 import { Counter } from "./counter.ts";
@@ -103,7 +103,7 @@ export default defineConfig({
 Inside workerd, `env` and `exports` come from `cloudflare:workers`:
 
 ```ts
-import { getDoStub } from "cffn";
+import { getDoStub } from "@cffn/cffn";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";

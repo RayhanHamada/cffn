@@ -1,5 +1,5 @@
 /**
- * `cffn` — a functional API over Cloudflare Durable Objects and Workflows.
+ * `@cffn/cffn` — a functional API over Cloudflare Durable Objects and Workflows.
  *
  * Define RPC methods, per-instance vars, lifecycle hooks, and hibernatable
  * WebSocket handlers in a plain object, then export the compiled

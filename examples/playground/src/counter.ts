@@ -1,4 +1,4 @@
-import { defineDurableObject } from "cffn";
+import { defineDurableObject } from "@cffn/cffn";
 
 /** Per-instance vars: lost on eviction, reset on every construction. */
 export interface CounterVars {
