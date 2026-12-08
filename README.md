@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/RayhanHamada/cffn/actions/workflows/ci.yml/badge.svg)](https://github.com/RayhanHamada/cffn/actions/workflows/ci.yml)
 
-A small, functional API over Cloudflare Durable Objects and Workflows, inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typescript) — a library for stateful actors on any platform.
+A small, functional API over Cloudflare Workers, Durable Objects, and Workflows, inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typescript) — a library for stateful actors on any platform.
 
 ```ts
 import { defineDurableObject, defineWorkflow } from "cffn";
@@ -38,10 +38,10 @@ Both compile to real Workers classes: `Counter` is a `DurableObject<Env>` subcla
 ## Clients
 
 ```ts
-import { getDoStub, getWorkflowStub } from "cffn";
+import { getDoStub, getWorkflowStub, handlers } from "cffn";
 
-export default {
-    async fetch(request: Request, env: Env) {
+export default handlers({
+    async fetch(_request, env) {
         const counter = getDoStub(Counter, env.COUNTER, "global");
         const hits = await counter.increment(1);
 
@@ -55,10 +55,10 @@ export default {
 
         return Response.json({ hits, status, output });
     },
-};
+});
 ```
 
-`getDoStub` exposes each method with `doCtx` removed. `getWorkflowStub` checks `create` params and types `status().output`.
+`handlers` types a functional Worker definition as an `ExportedHandler`, keeping native argument positions. `getDoStub` exposes each method with `doCtx` removed. `getWorkflowStub` checks `create` params and types `status().output`.
 
 Requires compatibility date `2024-04-03` or later for RPC, and `"types": ["@cloudflare/workers-types"]` wherever `cloudflare:workers` is imported.
 

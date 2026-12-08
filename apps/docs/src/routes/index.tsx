@@ -158,7 +158,7 @@ const Hero = () => (
         <div className="mx-auto flex max-w-6xl flex-col items-center px-4 pt-16 pb-14 text-center sm:pt-24">
             <span className="border-fd-border bg-fd-card/80 text-fd-muted-foreground inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium backdrop-blur">
                 <Zap className="text-fd-primary size-3.5" aria-hidden />
-                Functional API for Durable Objects &amp; Workflows
+                Functional API for Workers, Durable Objects &amp; Workflows
             </span>
 
             <h1 className="mt-6 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl md:text-6xl">
@@ -166,17 +166,21 @@ const Hero = () => (
             </h1>
 
             <p className="text-fd-muted-foreground mt-5 max-w-2xl text-base text-pretty sm:text-lg">
-                cffn turns Durable Objects and Workflows into plain definitions
-                — typed methods, per-instance vars, lifecycle hooks. It compiles
-                to real{" "}
+                cffn turns Worker entrypoints, Durable Objects, and Workflows
+                into plain definitions — typed methods, per-instance vars,
+                lifecycle hooks. It compiles to real{" "}
                 <code className="bg-fd-muted rounded px-1.5 py-0.5 font-mono">
                     DurableObject
-                </code>{" "}
-                and{" "}
+                </code>
+                ,{" "}
                 <code className="bg-fd-muted rounded px-1.5 py-0.5 font-mono">
                     WorkflowEntrypoint
+                </code>
+                , and{" "}
+                <code className="bg-fd-muted rounded px-1.5 py-0.5 font-mono">
+                    ExportedHandler
                 </code>{" "}
-                subclasses.
+                objects.
             </p>
 
             <div className="mt-8 flex flex-col items-center gap-3">
@@ -498,7 +502,7 @@ export const Route = createFileRoute("/")({
             {
                 name: "description",
                 content:
-                    "A functional, typed API over Cloudflare Durable Objects and Workflows. Define methods, vars, and lifecycle hooks; cffn compiles real Workers classes.",
+                    "A functional, typed API over Cloudflare Workers, Durable Objects, and Workflows. Define handlers, methods, vars, and lifecycle hooks; cffn compiles real runtime objects.",
             },
         ],
     }),

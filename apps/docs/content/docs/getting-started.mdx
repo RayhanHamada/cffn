@@ -53,21 +53,23 @@ export const Counter = defineDurableObject({
 The runtime finds Durable Object classes by export name, so the compiled class must be a module export.
 
 ```ts title="src/index.ts"
-import { getDoStub } from "cffn";
+import { getDoStub, handlers } from "cffn";
 
 import { Counter } from "./counter.ts";
 
 export { Counter };
 
-export default {
-    async fetch(request: Request, env: Env) {
+export default handlers({
+    async fetch(request, env) {
         const name = new URL(request.url).searchParams.get("name") ?? "global";
         const counter = getDoStub(Counter, env.COUNTER, name);
 
         return Response.json(await counter.increment(1));
     },
-};
+});
 ```
+
+`handlers` keeps the native `ExportedHandler` argument order — `(event, env, ctx)` per field — and returns the object typed as an `ExportedHandler`. A plain object works too; `handlers` only adds typing.
 
 <Callout title="Export the returned value">
     RPC wrappers live on the compiled class prototype. Export the value
