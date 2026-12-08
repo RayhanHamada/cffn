@@ -98,3 +98,15 @@ Package-level scripts work too, for example `vp run cffn#test` or `vp run playgr
 `.github/workflows/ci.yml` runs build → check → test on `main` pushes, every pull request, and manual dispatch, with `voidzero-dev/setup-vp` installing Vite+ and Node.js 24. The steps pass `--no-cache`: a cached rebuild can skip `cffn/dist` and `.cloudflare/types`, which the next step reads.
 
 `.github/workflows/deploy-docs.yml` deploys `apps/docs` to Cloudflare on `main` when the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets are set; it skips otherwise.
+
+## Releasing
+
+Publishing uses [Changesets](https://changesets.dev). `packages/cffn` is the only published package; `apps/*` and `examples/*` are private and are never versioned.
+
+1. `vp exec changeset` in the branch that changes `cffn`, and commit the generated `.changeset/*.md` file.
+2. On `main`, `.github/workflows/release.yml` opens or updates a **Version Packages** PR with the bump and `CHANGELOG.md` entry.
+3. Merge that PR to release: the action publishes any version missing from the registry, pushes the `cffn@x.y.z` tag, and creates the GitHub release.
+
+Add the `NPM_TOKEN` repository secret (an npm automation token) to enable publishing. When it is absent, the workflow still opens Version Packages PRs, and merging one neither publishes nor fails — the release resumes once the secret is added.
+
+`NPM_CONFIG_FORCE` is set on the release step: `changeset publish` shells out to `npm`, and the root `devEngines.packageManager` pins Bun, which npm refuses to satisfy (`EBADDEVENGINES`). Changesets still checks the registry first, so already-published versions are never republished.
