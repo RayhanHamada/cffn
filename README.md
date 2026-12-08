@@ -10,10 +10,10 @@ import { defineDurableObject, defineWorkflow } from "cffn";
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
     methods: {
-        increment(doCtx, by: number) {
-            doCtx.vars.hits += by;
+        increment(ctx, by: number) {
+            ctx.vars.hits += by;
 
-            return doCtx.vars.hits;
+            return ctx.vars.hits;
         },
     },
 });
@@ -58,7 +58,7 @@ export default handlers({
 });
 ```
 
-`handlers` types a functional Worker definition as an `ExportedHandler`, keeping native argument positions. `getDoStub` exposes each method with `doCtx` removed. `getWorkflowStub` checks `create` params and types `status().output`.
+`handlers` types a functional Worker definition as an `ExportedHandler`, keeping native argument positions. `getDoStub` exposes each method with `ctx` removed. `getWorkflowStub` checks `create` params and types `status().output`.
 
 Requires compatibility date `2024-04-03` or later for RPC, and `"types": ["@cloudflare/workers-types"]` wherever `cloudflare:workers` is imported.
 

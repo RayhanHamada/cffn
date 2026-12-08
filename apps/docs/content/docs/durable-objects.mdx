@@ -3,7 +3,7 @@ title: Durable Objects
 description: Defining a Durable Object, calling it through typed stubs, and testing it.
 ---
 
-`defineDurableObject` turns a plain definition object into a `DurableObject<Env>` subclass. Every handler gets a `doCtx` as its first argument, so callers never pass one.
+`defineDurableObject` turns a plain definition object into a `DurableObject<Env>` subclass. Every handler receives `ctx` as its first argument, so callers never pass one.
 
 ## Definition
 
@@ -13,10 +13,10 @@ import { defineDurableObject } from "cffn";
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
     methods: {
-        increment(doCtx, by: number) {
-            doCtx.vars.hits += by;
+        increment(ctx, by: number) {
+            ctx.vars.hits += by;
 
-            return doCtx.vars.hits;
+            return ctx.vars.hits;
         },
     },
 });
@@ -26,17 +26,17 @@ export const Counter = defineDurableObject({
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `methods` | `{ [name]: (doCtx, ...args) => Result }` | Your RPC handlers. Each one is exposed on the instance as `(...args) => Promise<Awaited<Result>>`. |
+| `methods` | `{ [name]: (ctx, ...args) => Result }` | Your RPC handlers. Each one is exposed on the instance as `(...args) => Promise<Awaited<Result>>`. |
 | `vars` | `Vars \| (ctx, env) => Vars` | State that belongs to one active instance. See [vars](#vars). |
-| `init` / `setup` | `(doCtx) => void \| Promise<void>` | Runs inside `ctx.blockConcurrencyWhile(...)`, before any RPC, alarm, fetch, or WebSocket event. If you set both, `init` wins. |
-| `alarm` | `(doCtx, alarmInfo?) => void \| Promise<void>` | Runs when a scheduled alarm fires. |
-| `fetch` | `(doCtx, request) => Response \| Promise<Response>` | Handles the calls made through `stub.fetch(...)`. |
-| `connect` | `(doCtx, socket) => void \| Promise<void>` | Handles inbound raw TCP from `stub.connect(...)`. Public beta. |
+| `init` / `setup` | `(ctx) => void \| Promise<void>` | Runs inside `ctx.blockConcurrencyWhile(...)`, before any RPC, alarm, fetch, or WebSocket event. If you set both, `init` wins. |
+| `alarm` | `(ctx, alarmInfo?) => void \| Promise<void>` | Runs when a scheduled alarm fires. |
+| `fetch` | `(ctx, request) => Response \| Promise<Response>` | Handles the calls made through `stub.fetch(...)`. |
+| `connect` | `(ctx, socket) => void \| Promise<void>` | Handles inbound raw TCP from `stub.connect(...)`. Public beta. |
 | `websocket` | `{ message?, close?, error? }` | Handlers for hibernatable WebSockets. |
 
 The runtime reserves several method names: `fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`, `dup`, and `constructor`, plus `id`, `name`, and `then`. A method named with any of them fails at definition time, so use the definition fields above for lifecycle events.
 
-### `doCtx`
+### `DoContext`
 
 ```ts
 interface DoContext<Env, Vars> {
@@ -53,7 +53,7 @@ interface DoContext<Env, Vars> {
 <Callout title="Env is inferred">
 `Env` defaults to `Cloudflare.Env`, so the generated binding types reach every
 handler without a type argument. If you use a hand-written interface instead,
-annotate one handler context — `init: (doCtx: DoContext<MyEnv, MyVars>) => ...` —
+annotate one handler context — `init: (ctx: DoContext<MyEnv, MyVars>) => ...` —
 and the rest of the definition follows.
 
 Do not pass only `<MyEnv>`. TypeScript fills the remaining generics with their defaults, which degrades `vars` to `undefined` in handlers.
@@ -72,10 +72,10 @@ A plain value is deep-cloned with `structuredClone` once per instance, so two ob
 const Counter = defineDurableObject({
     vars: { hits: 0, recent: [] as number[] },
     methods: {
-        hit(doCtx) {
-            doCtx.vars.recent.push(++doCtx.vars.hits);
+        hit(ctx) {
+            ctx.vars.recent.push(++ctx.vars.hits);
 
-            return doCtx.vars.hits;
+            return ctx.vars.hits;
         },
     },
 });
@@ -101,7 +101,7 @@ const Session = defineDurableObject({
         cache: new WeakMap<object, string>(),
     }),
     methods: {
-        greeting: (doCtx) => doCtx.vars.greeting,
+        greeting: (ctx) => ctx.vars.greeting,
     },
 });
 ```
@@ -117,13 +117,13 @@ Arguments and results cross the RPC boundary as structured-cloneable values. To 
 ```ts
 const Store = defineDurableObject({
     methods: {
-        async put(doCtx, key: string, value: string) {
-            await doCtx.storage.put(key, value);
+        async put(ctx, key: string, value: string) {
+            await ctx.storage.put(key, value);
 
             return { key, value };
         },
-        async get(doCtx, key: string) {
-            return await doCtx.storage.get<string>(key);
+        async get(ctx, key: string) {
+            return await ctx.storage.get<string>(key);
         },
     },
 });
@@ -136,14 +136,14 @@ const Store = defineDurableObject({
 ```ts
 const Counter = defineDurableObject({
     vars: { total: 0 },
-    init: async (doCtx) => {
-        doCtx.vars.total = (await doCtx.storage.get<number>("total")) ?? 0;
+    init: async (ctx) => {
+        ctx.vars.total = (await ctx.storage.get<number>("total")) ?? 0;
     },
     methods: {
-        async increment(doCtx, by: number) {
-            const total = doCtx.vars.total + by;
-            doCtx.vars.total = total;
-            await doCtx.storage.put("total", total);
+        async increment(ctx, by: number) {
+            const total = ctx.vars.total + by;
+            ctx.vars.total = total;
+            await ctx.storage.put("total", total);
 
             return total;
         },
@@ -161,27 +161,27 @@ const Counter = defineDurableObject({
 const Counter = defineDurableObject({
     vars: { lastAlarmAt: null as number | null },
     methods: {
-        async scheduleReset(doCtx, delayMs: number) {
+        async scheduleReset(ctx, delayMs: number) {
             const scheduledAt = Date.now() + Math.max(0, delayMs);
-            await doCtx.storage.setAlarm(scheduledAt);
+            await ctx.storage.setAlarm(scheduledAt);
 
             return { scheduledAt };
         },
     },
-    alarm: async (doCtx, info) => {
-        doCtx.vars.lastAlarmAt = info?.scheduledTime ?? Date.now();
-        await doCtx.storage.put("lastAlarmAt", doCtx.vars.lastAlarmAt);
+    alarm: async (ctx, info) => {
+        ctx.vars.lastAlarmAt = info?.scheduledTime ?? Date.now();
+        await ctx.storage.put("lastAlarmAt", ctx.vars.lastAlarmAt);
     },
 });
 ```
 
 ## fetch and WebSockets
 
-`fetch` receives the calls made through `stub.fetch(...)`. To get hibernation, hand the server socket to `ctx.acceptWebSocket(...)`, and the `websocket` handlers run when the object wakes. `vars` does not survive hibernation, so put per-socket state in `ws.serializeAttachment(...)` or in storage.
+`fetch` receives the calls made through `stub.fetch(...)`. To get hibernation, hand the server socket to `ctx.ctx.acceptWebSocket(...)`, and the `websocket` handlers run when the object wakes. `vars` does not survive hibernation, so put per-socket state in `ws.serializeAttachment(...)` or in storage.
 
 ```ts
 const Chat = defineDurableObject({
-    fetch: (doCtx, request) => {
+    fetch: (ctx, request) => {
         if (request.headers.get("Upgrade") !== "websocket") {
             return Response.json({ url: request.url });
         }
@@ -189,15 +189,15 @@ const Chat = defineDurableObject({
         const pair = new WebSocketPair();
         const [client, server] = Object.values(pair);
 
-        doCtx.ctx.acceptWebSocket(server);
+        ctx.ctx.acceptWebSocket(server);
 
         return new Response(null, { status: 101, webSocket: client });
     },
     websocket: {
-        message: (_doCtx, ws, message) => {
+        message: (_ctx, ws, message) => {
             ws.send(`echo:${String(message)}`);
         },
-        error: (_doCtx, _ws, error) => {
+        error: (_ctx, _ws, error) => {
             console.error("socket error", error);
         },
     },
@@ -210,7 +210,7 @@ On compatibility dates before `2026-04-07`, call `ws.close(code, reason)` yourse
 
 ## Typed stubs
 
-`getDoStub` strips `doCtx` from each method, so every call returns `Promise<Awaited<Result>>`.
+`getDoStub` strips `ctx` from each method, so every call returns `Promise<Awaited<Result>>`.
 
 ```ts
 import { getDoStub } from "cffn";
@@ -257,7 +257,7 @@ it("increments in vars", async () => {
 });
 ```
 
-The harness exposes `doCtx`, `ctx`, `env`, `vars`, `ready`, and `call(name, ...args)` typed with the definition's arguments and results, plus `alarm`, `fetch`, `connect`, and `websocket.message/close/error`. Each runner maps to one definition field, and calling the runner for a handler you did not declare throws.
+The harness exposes `ctx` (the `DoContext`, which carries the mock `DurableObjectState` as `ctx.ctx`), `env`, `vars`, `ready`, and `call(name, ...args)` typed with the definition's arguments and results, plus `alarm`, `fetch`, `connect`, and `websocket.message/close/error`. Each runner maps to one definition field, and calling the runner for a handler you did not declare throws.
 
 The harness provides an in-memory key/value `storage`, a mock `blockConcurrencyWhile`, and mock `acceptWebSocket`/`getWebSockets`. It does not implement SQL, facets, bookmarks, synchronous storage, or real sockets. Pass `options.state` to supply a different state surface.
 

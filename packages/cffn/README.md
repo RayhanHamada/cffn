@@ -237,7 +237,7 @@ Takes the definition directly. `Env` defaults to `Cloudflare.Env`, so generated 
 | `connect` | `(ctx, socket) => void \| Promise<void>` for inbound raw TCP (`stub.connect(...)`, public beta). |
 | `websocket` | Hibernation handlers: `message`, `close`, `error`. |
 
-Every handler receives a `ctx`:
+Every handler receives `ctx`:
 
 ```ts
 interface DoContext<Env, Vars> {
