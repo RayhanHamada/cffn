@@ -18,22 +18,22 @@ const env: TestEnv = { GREETING: "hello" };
 
 const Counter = defineDurableObject({
     vars: (): CounterVars => ({ hits: 0 }),
-    init: (doCtx) => {
-        doCtx.vars.hits = 10;
+    init: (ctx) => {
+        ctx.vars.hits = 10;
     },
     methods: {
-        increment(doCtx, by: number) {
-            doCtx.vars.hits += by;
+        increment(ctx, by: number) {
+            ctx.vars.hits += by;
 
-            return doCtx.vars.hits;
+            return ctx.vars.hits;
         },
-        async greet(doCtx, name: string) {
-            return `${doCtx.env.GREETING}, ${name}: ${doCtx.vars.hits}`;
+        async greet(ctx, name: string) {
+            return `${ctx.env.GREETING}, ${name}: ${ctx.vars.hits}`;
         },
-        contextInfo(doCtx) {
+        contextInfo(ctx) {
             return {
-                id: doCtx.id.toString(),
-                hasStorage: typeof doCtx.storage.get === "function",
+                id: ctx.id.toString(),
+                hasStorage: typeof ctx.storage.get === "function",
             };
         },
     },
@@ -64,11 +64,11 @@ describe(defineDurableObject, () => {
         const Template = defineDurableObject({
             vars: { hits: 0, tags: [] as string[] },
             methods: {
-                hit(doCtx) {
-                    doCtx.vars.hits += 1;
-                    doCtx.vars.tags.push("hit");
+                hit(ctx) {
+                    ctx.vars.hits += 1;
+                    ctx.vars.tags.push("hit");
 
-                    return doCtx.vars;
+                    return ctx.vars;
                 },
             },
         });
@@ -148,11 +148,11 @@ describe(defineDurableObject, () => {
     it("supports setup as an alias for init", async () => {
         const Setup = defineDurableObject({
             vars: () => ({ ready: false }),
-            setup: (doCtx) => {
-                doCtx.vars.ready = true;
+            setup: (ctx) => {
+                ctx.vars.ready = true;
             },
             methods: {
-                isReady: (doCtx) => doCtx.vars.ready,
+                isReady: (ctx) => ctx.vars.ready,
             },
         });
 
@@ -165,10 +165,10 @@ describe(defineDurableObject, () => {
         const Direct = defineDurableObject({
             vars: () => ({ pings: 0 }),
             methods: {
-                ping(doCtx) {
-                    doCtx.vars.pings += 1;
+                ping(ctx) {
+                    ctx.vars.pings += 1;
 
-                    return doCtx.vars.pings;
+                    return ctx.vars.pings;
                 },
             },
         });
@@ -179,14 +179,14 @@ describe(defineDurableObject, () => {
         await expect(test.call("ping")).resolves.toBe(2);
     });
 
-    it("supports plain object methods with contextual doCtx typing", async () => {
+    it("supports plain object methods with contextual ctx typing", async () => {
         const Factory = defineDurableObject({
             vars: () => ({ total: 0 }),
             methods: {
-                add(doCtx, a: number, b: number) {
-                    doCtx.vars.total += a + b;
+                add(ctx, a: number, b: number) {
+                    ctx.vars.total += a + b;
 
-                    return doCtx.vars.total;
+                    return ctx.vars.total;
                 },
             },
         });
@@ -206,32 +206,32 @@ describe(defineDurableObject, () => {
                 closed: 0,
                 errors: 0,
             }),
-            connect: (doCtx) => {
-                doCtx.vars.connections++;
+            connect: (ctx) => {
+                ctx.vars.connections++;
             },
-            alarm: async (doCtx, info) => {
-                doCtx.vars.alarms++;
-                await doCtx.storage.put("lastAlarm", info?.scheduledTime ?? 0);
+            alarm: async (ctx, info) => {
+                ctx.vars.alarms++;
+                await ctx.storage.put("lastAlarm", info?.scheduledTime ?? 0);
             },
-            fetch: (doCtx, request) =>
+            fetch: (ctx, request) =>
                 new Response(
-                    `${doCtx.env.GREETING}:${new URL(request.url).pathname}`
+                    `${ctx.env.GREETING}:${new URL(request.url).pathname}`
                 ),
             websocket: {
-                message: (doCtx, _ws, message) => {
+                message: (ctx, _ws, message) => {
                     if (typeof message === "string") {
-                        doCtx.vars.messages.push(message);
+                        ctx.vars.messages.push(message);
                     }
                 },
-                close: (doCtx) => {
-                    doCtx.vars.closed++;
+                close: (ctx) => {
+                    ctx.vars.closed++;
                 },
-                error: (doCtx) => {
-                    doCtx.vars.errors++;
+                error: (ctx) => {
+                    ctx.vars.errors++;
                 },
             },
             methods: {
-                snapshot: (doCtx) => doCtx.vars,
+                snapshot: (ctx) => ctx.vars,
             },
         });
 
@@ -282,25 +282,25 @@ describe(defineDurableObject, () => {
         const seen: unknown[] = [];
 
         const Args = defineDurableObject({
-            alarm: (_doCtx, info) => {
+            alarm: (_ctx, info) => {
                 seen.push(info);
             },
-            fetch: (_doCtx, incoming) => {
+            fetch: (_ctx, incoming) => {
                 seen.push(incoming);
 
                 return new Response("ok");
             },
-            connect: (_doCtx, connection) => {
+            connect: (_ctx, connection) => {
                 seen.push(connection);
             },
             websocket: {
-                message: (_doCtx, webSocket, message) => {
+                message: (_ctx, webSocket, message) => {
                     seen.push(webSocket, message);
                 },
-                close: (_doCtx, webSocket, code, reason, wasClean) => {
+                close: (_ctx, webSocket, code, reason, wasClean) => {
                     seen.push(webSocket, code, reason, wasClean);
                 },
-                error: (_doCtx, webSocket, websocketError) => {
+                error: (_ctx, webSocket, websocketError) => {
                     seen.push(webSocket, websocketError);
                 },
             },
@@ -535,15 +535,15 @@ describe(defineDurableObject, () => {
     it("re-runs init and resets vars when the instance restarts", async () => {
         const Restart = defineDurableObject({
             vars: () => ({ hits: 0 }),
-            init: async (doCtx) => {
+            init: async (ctx) => {
                 const constructions =
-                    (await doCtx.storage.get<number>("constructions")) ?? 0;
+                    (await ctx.storage.get<number>("constructions")) ?? 0;
 
-                await doCtx.storage.put("constructions", constructions + 1);
-                doCtx.vars.hits = 100;
+                await ctx.storage.put("constructions", constructions + 1);
+                ctx.vars.hits = 100;
             },
             methods: {
-                bump: (doCtx) => ++doCtx.vars.hits,
+                bump: (ctx) => ++ctx.vars.hits,
             },
         });
 
@@ -563,14 +563,14 @@ describe(defineDurableObject, () => {
     it("keeps setup from overriding init", async () => {
         const Both = defineDurableObject({
             vars: () => ({ source: "none" }),
-            init: (doCtx) => {
-                doCtx.vars.source = "init";
+            init: (ctx) => {
+                ctx.vars.source = "init";
             },
-            setup: (doCtx) => {
-                doCtx.vars.source = "setup";
+            setup: (ctx) => {
+                ctx.vars.source = "setup";
             },
             methods: {
-                source: (doCtx) => doCtx.vars.source,
+                source: (ctx) => ctx.vars.source,
             },
         });
 

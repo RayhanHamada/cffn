@@ -18,7 +18,7 @@ export type DoStubTarget =
 /**
  * The client-side surface of a compiled Durable Object.
  *
- * RPC methods have `doCtx` removed and always return a `Promise` of the
+ * RPC methods have `ctx` removed and always return a `Promise` of the
  * handler's awaited result. Reserved Durable Object lifecycle methods are not
  * exposed.
  */

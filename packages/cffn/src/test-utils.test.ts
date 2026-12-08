@@ -20,36 +20,36 @@ const Events = defineDurableObject({
         counter: 0,
         connections: 0,
     }),
-    init: (doCtx) => {
-        doCtx.vars.counter = 10;
+    init: (ctx) => {
+        ctx.vars.counter = 10;
     },
-    alarm: async (doCtx, info) => {
-        doCtx.vars.alarms++;
-        await doCtx.storage.put("alarmAt", info?.scheduledTime ?? 0);
+    alarm: async (ctx, info) => {
+        ctx.vars.alarms++;
+        await ctx.storage.put("alarmAt", info?.scheduledTime ?? 0);
     },
-    connect: (doCtx) => {
-        doCtx.vars.connections++;
+    connect: (ctx) => {
+        ctx.vars.connections++;
     },
-    fetch: async (doCtx, request) =>
-        new Response(`${doCtx.env.GREETING}:${new URL(request.url).pathname}`),
+    fetch: async (ctx, request) =>
+        new Response(`${ctx.env.GREETING}:${new URL(request.url).pathname}`),
     websocket: {
-        message: (doCtx, _ws, message) => {
+        message: (ctx, _ws, message) => {
             if (typeof message === "string") {
-                doCtx.vars.messages.push(message);
+                ctx.vars.messages.push(message);
             }
         },
-        close: (doCtx, _ws, code) => {
-            doCtx.vars.closed += code === 1000 ? 1 : 0;
+        close: (ctx, _ws, code) => {
+            ctx.vars.closed += code === 1000 ? 1 : 0;
         },
-        error: (doCtx) => {
-            doCtx.vars.errors++;
+        error: (ctx) => {
+            ctx.vars.errors++;
         },
     },
     methods: {
-        increment(doCtx, by: number) {
-            doCtx.vars.counter += by;
+        increment(ctx, by: number) {
+            ctx.vars.counter += by;
 
-            return doCtx.vars.counter;
+            return ctx.vars.counter;
         },
     },
 });
@@ -62,7 +62,7 @@ describe(createTestDoCtx, () => {
 
         await expect(test.call("increment", 5)).resolves.toBe(15);
         expect(test.vars.counter).toBe(15);
-        expect(test.doCtx.vars).toBe(test.vars);
+        expect(test.ctx.vars).toBe(test.vars);
         expect(test.env).toBe(env);
 
         const assertInvalidCall = (call: typeof test.call) => {
@@ -142,11 +142,11 @@ describe(createTestDoCtx, () => {
         const Template = defineDurableObject({
             vars: { hits: 0, tags: [] as string[] },
             methods: {
-                hit(doCtx) {
-                    doCtx.vars.hits += 1;
-                    doCtx.vars.tags.push("hit");
+                hit(ctx) {
+                    ctx.vars.hits += 1;
+                    ctx.vars.tags.push("hit");
 
-                    return doCtx.vars.hits;
+                    return ctx.vars.hits;
                 },
             },
         });
@@ -206,7 +206,7 @@ describe(createTestDoCtx, () => {
         const VarsOnly = defineDurableObject({
             vars: () => ({ counter: 0 }),
             methods: {
-                read: (doCtx) => doCtx.vars.counter,
+                read: (ctx) => ctx.vars.counter,
             },
         });
 

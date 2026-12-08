@@ -30,19 +30,19 @@ export interface DoContext<Env, Vars> {
 /** WebSocket event handlers for hibernatable WebSockets. */
 export interface DoWebSocketHandlers<Ctx> {
     readonly message?: (
-        doCtx: Ctx,
+        ctx: Ctx,
         ws: WebSocket,
         message: string | ArrayBuffer
     ) => void | Promise<void>;
     readonly close?: (
-        doCtx: Ctx,
+        ctx: Ctx,
         ws: WebSocket,
         code: number,
         reason: string,
         wasClean: boolean
     ) => void | Promise<void>;
     readonly error?: (
-        doCtx: Ctx,
+        ctx: Ctx,
         ws: WebSocket,
         error: unknown
     ) => void | Promise<void>;
@@ -77,17 +77,17 @@ export interface DoDefinition<
      * Runs inside `ctx.blockConcurrencyWhile(...)` before any RPC, alarm,
      * fetch, or WebSocket event is handled.
      */
-    readonly init?: (doCtx: DoContext<Env, Vars>) => void | Promise<void>;
+    readonly init?: (ctx: DoContext<Env, Vars>) => void | Promise<void>;
     /** Alias for {@link init}; `init` wins when both are provided. */
-    readonly setup?: (doCtx: DoContext<Env, Vars>) => void | Promise<void>;
+    readonly setup?: (ctx: DoContext<Env, Vars>) => void | Promise<void>;
     /** Handles scheduled alarms. */
     readonly alarm?: (
-        doCtx: DoContext<Env, Vars>,
+        ctx: DoContext<Env, Vars>,
         alarmInfo: AlarmInvocationInfo | undefined
     ) => void | Promise<void>;
     /** Handles HTTP requests sent to `stub.fetch(...)`. */
     readonly fetch?: (
-        doCtx: DoContext<Env, Vars>,
+        ctx: DoContext<Env, Vars>,
         request: Request
     ) => Response | Promise<Response>;
     /**
@@ -96,7 +96,7 @@ export interface DoDefinition<
      * Raw TCP is a public beta feature of the Workers runtime.
      */
     readonly connect?: (
-        doCtx: DoContext<Env, Vars>,
+        ctx: DoContext<Env, Vars>,
         socket: Socket
     ) => void | Promise<void>;
     /** Handles hibernatable WebSocket events. */
@@ -224,7 +224,7 @@ const assertValidMethodNames = (names: readonly string[]): void => {
 };
 
 interface RuntimeState<Env, Vars> {
-    readonly doCtx: DoContext<Env, Vars>;
+    readonly context: DoContext<Env, Vars>;
     readonly ready: Promise<void>;
 }
 
@@ -262,7 +262,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
 
             const vars = resolveVars(varsSource, ctx, env);
 
-            const doCtx: DoContext<Env, Vars> = {
+            const context: DoContext<Env, Vars> = {
                 ctx,
                 env,
                 id: ctx.id,
@@ -272,7 +272,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
 
             const ready = ctx.blockConcurrencyWhile(async () => {
                 if (initHandler !== undefined) {
-                    await initHandler(doCtx);
+                    await initHandler(context);
                 }
             });
 
@@ -281,7 +281,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
             // rejection before an RPC arrives.
             void ready.catch(() => {});
 
-            states.set(this, { doCtx, ready });
+            states.set(this, { context, ready });
         }
     }
 
@@ -308,7 +308,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
                 const state = getState(this);
                 await state.ready;
 
-                return await invokeMethod(entry, state.doCtx, args);
+                return await invokeMethod(entry, state.context, args);
             },
         });
     }
@@ -322,7 +322,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
                 const state = getState(this);
                 await state.ready;
 
-                return await fetchHandler(state.doCtx, request);
+                return await fetchHandler(state.context, request);
             },
         });
     }
@@ -336,7 +336,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
                 const state = getState(this);
                 await state.ready;
 
-                await connectHandler(state.doCtx, socket);
+                await connectHandler(state.context, socket);
             },
         });
     }
@@ -350,7 +350,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
                 const state = getState(this);
                 await state.ready;
 
-                await alarmHandler(state.doCtx, alarmInfo);
+                await alarmHandler(state.context, alarmInfo);
             },
         });
     }
@@ -373,7 +373,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
                     const state = getState(this);
                     await state.ready;
 
-                    await websocketMessage(state.doCtx, ws, message);
+                    await websocketMessage(state.context, ws, message);
                 },
             }
         );
@@ -400,7 +400,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
                     await state.ready;
 
                     await websocketClose(
-                        state.doCtx,
+                        state.context,
                         ws,
                         code,
                         reason,
@@ -425,7 +425,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
                     const state = getState(this);
                     await state.ready;
 
-                    await websocketError(state.doCtx, ws, error);
+                    await websocketError(state.context, ws, error);
                 },
             }
         );
@@ -472,9 +472,9 @@ const defineDurableObjectImpl = (definition: unknown): unknown =>
  * export const Counter = defineDurableObject({
  *   vars: { hits: 0 },
  *   methods: {
- *     hit(doCtx) {
- *       doCtx.vars.hits++;
- *       return doCtx.vars.hits;
+ *     hit(ctx) {
+ *       ctx.vars.hits++;
+ *       return ctx.vars.hits;
  *     },
  *   },
  * });
@@ -482,7 +482,7 @@ const defineDurableObjectImpl = (definition: unknown): unknown =>
  *
  * `Env` defaults to `Cloudflare.Env`, so generated Worker binding types apply
  * without a type argument. To use a different environment type, annotate a
- * handler context (for example `init: (doCtx: DoContext<MyEnv, MyVars>) => ...`)
+ * handler context (for example `init: (ctx: DoContext<MyEnv, MyVars>) => ...`)
  * or annotate both the `env` parameter and the return type of a `vars`
  * factory. Passing only `Env` as a type argument is not supported by
  * TypeScript's inference: the remaining generics fall back to their defaults.

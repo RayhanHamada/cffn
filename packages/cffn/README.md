@@ -10,9 +10,9 @@ import { defineDurableObject } from "cffn";
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
     methods: {
-        increment(doCtx, by: number) {
-            doCtx.vars.hits += by;
-            return doCtx.vars.hits;
+        increment(ctx, by: number) {
+            ctx.vars.hits += by;
+            return ctx.vars.hits;
         },
     },
 });
@@ -76,29 +76,29 @@ export const Counter = defineDurableObject({
 
     // Runs once inside ctx.blockConcurrencyWhile(...) per construction.
     // Annotating the context pins Env and Vars for every other handler.
-    init: (doCtx: DoContext<Env, CounterVars>) => {
-        doCtx.vars.hits = 0;
+    init: (ctx: DoContext<Env, CounterVars>) => {
+        ctx.vars.hits = 0;
     },
 
     methods: {
-        increment(doCtx, by: number) {
-            doCtx.vars.hits += by;
-            return doCtx.vars.hits;
+        increment(ctx, by: number) {
+            ctx.vars.hits += by;
+            return ctx.vars.hits;
         },
 
-        async describe(doCtx) {
-            const stored = await doCtx.storage.get<number>("persisted-hits");
+        async describe(ctx) {
+            const stored = await ctx.storage.get<number>("persisted-hits");
 
             return {
-                greeting: doCtx.env.GREETING,
-                hits: doCtx.vars.hits,
+                greeting: ctx.env.GREETING,
+                hits: ctx.vars.hits,
                 persistedHits: stored ?? 0,
-                id: doCtx.id.toString(),
+                id: ctx.id.toString(),
             };
         },
 
-        add(doCtx, a: number, b: number) {
-            if (doCtx.env.GREETING.length === 0) {
+        add(ctx, a: number, b: number) {
+            if (ctx.env.GREETING.length === 0) {
                 throw new Error("GREETING is not configured");
             }
 
@@ -114,30 +114,30 @@ export const Counter = defineDurableObject({
             return a + b;
         },
 
-        reset(doCtx) {
-            doCtx.vars.hits = 0;
+        reset(ctx) {
+            ctx.vars.hits = 0;
         },
     },
 
-    alarm: async (doCtx, info) => {
-        await doCtx.storage.put("last-alarm", info?.scheduledTime ?? 0);
+    alarm: async (ctx, info) => {
+        await ctx.storage.put("last-alarm", info?.scheduledTime ?? 0);
     },
 
-    fetch: (doCtx, request) => {
+    fetch: (ctx, request) => {
         return new Response(
-            `hello from ${doCtx.id.toString()}: ${request.url}`
+            `hello from ${ctx.id.toString()}: ${request.url}`
         );
     },
 
     websocket: {
-        message: (doCtx, ws, message) => {
+        message: (ctx, ws, message) => {
             ws.send(`echo:${String(message)}`);
-            doCtx.vars.hits += 1;
+            ctx.vars.hits += 1;
         },
-        close: (_doCtx, _ws, code) => {
+        close: (_ctx, _ws, code) => {
             console.log("socket closed", code);
         },
-        error: (_doCtx, _ws, error) => {
+        error: (_ctx, _ws, error) => {
             console.error("socket error", error);
         },
     },
@@ -225,19 +225,19 @@ Other details:
 
 ### `defineDurableObject(definition)`
 
-Takes the definition directly. `Env` defaults to `Cloudflare.Env`, so generated Worker binding types flow into every handler without a type argument. To use a hand-written environment type, annotate a handler context, for example `init: (doCtx: DoContext<MyEnv, MyVars>) => ...`, or annotate both the `env` parameter and the return type of a `vars` factory (`vars: (_ctx, env: MyEnv): MyVars => ...`). Do not pass only `<MyEnv>` as a type argument: TypeScript fills the remaining generics with their defaults, so `vars` degrades to `undefined` in handlers. The definition supports:
+Takes the definition directly. `Env` defaults to `Cloudflare.Env`, so generated Worker binding types flow into every handler without a type argument. To use a hand-written environment type, annotate a handler context, for example `init: (ctx: DoContext<MyEnv, MyVars>) => ...`, or annotate both the `env` parameter and the return type of a `vars` factory (`vars: (_ctx, env: MyEnv): MyVars => ...`). Do not pass only `<MyEnv>` as a type argument: TypeScript fills the remaining generics with their defaults, so `vars` degrades to `undefined` in handlers. The definition supports:
 
 | Field | Description |
 | --- | --- |
-| `methods` | Map of RPC handlers `(doCtx, ...args) => result`. |
+| `methods` | Map of RPC handlers `(ctx, ...args) => result`. |
 | `vars` | Per-instance state: a plain value (cloned per instance) or a `(ctx, env) => Vars` factory. |
 | `init` / `setup` | Runs inside `ctx.blockConcurrencyWhile(...)` before any event. `setup` is an alias; `init` wins. |
-| `alarm` | `(doCtx, alarmInfo?) => void \| Promise<void>`. |
-| `fetch` | `(doCtx, request) => Response \| Promise<Response>`. |
-| `connect` | `(doCtx, socket) => void \| Promise<void>` for inbound raw TCP (`stub.connect(...)`, public beta). |
+| `alarm` | `(ctx, alarmInfo?) => void \| Promise<void>`. |
+| `fetch` | `(ctx, request) => Response \| Promise<Response>`. |
+| `connect` | `(ctx, socket) => void \| Promise<void>` for inbound raw TCP (`stub.connect(...)`, public beta). |
 | `websocket` | Hibernation handlers: `message`, `close`, `error`. |
 
-Every handler receives a `doCtx`:
+Every handler receives a `ctx`:
 
 ```ts
 interface DoContext<Env, Vars> {
@@ -249,7 +249,7 @@ interface DoContext<Env, Vars> {
 }
 ```
 
-The generated instance exposes each method as `(...args) => Promise<Awaited<Result>>`. The `doCtx` argument is injected; RPC callers never pass it.
+The generated instance exposes each method as `(...args) => Promise<Awaited<Result>>`. The `ctx` argument is injected; RPC callers never pass it.
 
 #### `vars`: value or factory
 
@@ -259,9 +259,9 @@ A plain value is deep-cloned with `structuredClone` for every instance, so insta
 const Counter = defineDurableObject({
     vars: { hits: 0, recent: [] as number[] },
     methods: {
-        hit(doCtx) {
-            doCtx.vars.recent.push(++doCtx.vars.hits);
-            return doCtx.vars.hits;
+        hit(ctx) {
+            ctx.vars.recent.push(++ctx.vars.hits);
+            return ctx.vars.hits;
         },
     },
 });
@@ -285,14 +285,14 @@ const Session = defineDurableObject({
         log: (line) => console.log(line),
     }),
     methods: {
-        greeting: (doCtx) => doCtx.vars.greeting,
+        greeting: (ctx) => ctx.vars.greeting,
     },
 });
 ```
 
 A value that cannot be structured-cloned fails at definition time with a message pointing at the factory form. Because a function is always read as a factory, wrap a function you want stored in vars in a factory that returns it: `vars: () => ({ log: (line: string) => console.log(line) })`.
 
-Both forms reset when the instance is evicted or hibernates; persist durable state in `doCtx.storage`.
+Both forms reset when the instance is evicted or hibernates; persist durable state in `ctx.storage`.
 
 ### `getDoStub`
 
@@ -373,7 +373,7 @@ export class DurableObject<Env = unknown> {
 
 The harness exposes:
 
-- `doCtx`, `ctx`, `env`, `vars`
+- `ctx` (the `DoContext`, which also carries the mock `DurableObjectState` as `ctx.ctx`), `env`, `vars`
 - `ready` (resolves after `init`)
 - `call(name, ...args)` with the same argument/result typing as the definition
 - `alarm(info?)`, `fetch(request)`, `connect(socket)`
@@ -623,11 +623,11 @@ Always dispose the introspector, either with `await using` (requires `lib: ["esn
 
 ## Runtime edge cases
 
-- **Hibernation and eviction.** `vars` is per active instance and is lost when the object is evicted or hibernates. Persist durable state in `doCtx.storage`. `init` runs again on construction, so it must be idempotent. Cloudflare provides no shutdown hook: write state incrementally instead of flushing on eviction.
+- **Hibernation and eviction.** `vars` is per active instance and is lost when the object is evicted or hibernates. Persist durable state in `ctx.storage`. `init` runs again on construction, so it must be idempotent. Cloudflare provides no shutdown hook: write state incrementally instead of flushing on eviction.
 - **Concurrency blocking.** `init` runs inside `ctx.blockConcurrencyWhile(...)`. Do not await an event that requires this same object (for example, an RPC to itself), or construction deadlocks. Keep initialization short.
 - **Alarms.** The handler only runs after `ctx.storage.setAlarm(...)`. `alarmInfo` may be `undefined` under older compatibility dates, and retries invoke the handler again.
 - **Raw TCP.** `connect` is a public beta lifecycle handler. Keep the returned promise pending while the connection is in use: the runtime closes the inbound socket when it settles. Use `stub.connect(address, options)` from the caller side.
-- **WebSockets.** Call `doCtx.ctx.acceptWebSocket(ws)` to enable hibernation handlers. Sockets survive hibernation, but `vars` does not. Use `ws.serializeAttachment(...)` or storage for state that must survive. On compatibility dates before `2026-04-07`, call `ws.close(code, reason)` inside `webSocketClose`; newer dates auto-reply to the close frame.
+- **WebSockets.** Call `ctx.ctx.acceptWebSocket(ws)` to enable hibernation handlers. Sockets survive hibernation, but `vars` does not. Use `ws.serializeAttachment(...)` or storage for state that must survive. On compatibility dates before `2026-04-07`, call `ws.close(code, reason)` inside `webSocketClose`; newer dates auto-reply to the close frame.
 - **RPC serialization.** Arguments and results must be structured-cloneable: primitives, plain objects, arrays, `Map`, `Set`, `Date`, `Error`, typed arrays, `Request`, `Response`, `Headers`, and streams. Functions, DOM nodes, and other host objects cannot cross. Validate untrusted input inside the handler; `DoSerializable<T>` is exported as an alias for the Workers serializable check.
 - **Reserved names.** `fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`, `dup`, `constructor`, `then`, and the stub properties `id` and `name` cannot be RPC method names. Use the definition-level `fetch`, `connect`, `alarm`, and `websocket` fields instead.
 - **Stub shape.** Wrappers are prototype methods on the compiled class. Export the class itself; do not re-wrap it or copy methods off the prototype.
