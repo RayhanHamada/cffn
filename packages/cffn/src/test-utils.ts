@@ -38,14 +38,14 @@ export interface TestWebSocketHandlers {
 }
 
 type MethodArgs<Entry> = Entry extends (
-    doCtx: never,
+    ctx: never,
     ...args: infer Args
 ) => unknown
     ? Args
     : never;
 
 type MethodResult<Entry> = Entry extends (
-    doCtx: never,
+    ctx: never,
     ...args: never[]
 ) => infer Result
     ? Awaited<Result>
@@ -62,10 +62,8 @@ export interface TestDoCtx<
     Vars,
     Methods extends DoMethods<DoContext<Env, Vars>>,
 > {
-    /** The mock context handed to handlers. */
-    readonly doCtx: DoContext<Env, Vars>;
-    /** The mock `DurableObjectState`. */
-    readonly ctx: DurableObjectState;
+    /** The context handed to handlers, including the mock `DurableObjectState`. */
+    readonly ctx: DoContext<Env, Vars>;
     readonly env: Env;
     readonly vars: Vars;
     /** Resolves after `init`/`setup` completes; rejects if it throws. */
@@ -384,7 +382,7 @@ const createTestDoCtxImpl = (
         ? optionVars
         : resolveVars(definition.vars, state, env as unknown);
 
-    const doCtx: DoContext<unknown, unknown> = {
+    const ctx: DoContext<unknown, unknown> = {
         ctx: state,
         env,
         id: state.id,
@@ -396,7 +394,7 @@ const createTestDoCtxImpl = (
 
     const ready = state.blockConcurrencyWhile(async () => {
         if (initHandler !== undefined) {
-            await initHandler(doCtx);
+            await initHandler(ctx);
         }
     });
 
@@ -413,7 +411,7 @@ const createTestDoCtxImpl = (
 
         await ready;
 
-        return await invokeMethod(entry, doCtx, args);
+        return await invokeMethod(entry, ctx, args);
     };
 
     const alarm = async (alarmInfo?: AlarmInvocationInfo): Promise<void> => {
@@ -422,7 +420,7 @@ const createTestDoCtxImpl = (
         }
 
         await ready;
-        await definition.alarm(doCtx, alarmInfo);
+        await definition.alarm(ctx, alarmInfo);
     };
 
     const fetch = async (request: Request): Promise<Response> => {
@@ -432,7 +430,7 @@ const createTestDoCtxImpl = (
 
         await ready;
 
-        return await definition.fetch(doCtx, request);
+        return await definition.fetch(ctx, request);
     };
 
     const connect = async (socket: Socket): Promise<void> => {
@@ -441,7 +439,7 @@ const createTestDoCtxImpl = (
         }
 
         await ready;
-        await definition.connect(doCtx, socket);
+        await definition.connect(ctx, socket);
     };
 
     const websocket: TestWebSocketHandlers = {
@@ -455,7 +453,7 @@ const createTestDoCtxImpl = (
             }
 
             await ready;
-            await handler(doCtx, ws, message);
+            await handler(ctx, ws, message);
         },
         close: async (ws, code, reason, wasClean) => {
             const handler = definition.websocket?.close;
@@ -465,7 +463,7 @@ const createTestDoCtxImpl = (
             }
 
             await ready;
-            await handler(doCtx, ws, code, reason, wasClean);
+            await handler(ctx, ws, code, reason, wasClean);
         },
         error: async (ws, error) => {
             const handler = definition.websocket?.error;
@@ -475,13 +473,12 @@ const createTestDoCtxImpl = (
             }
 
             await ready;
-            await handler(doCtx, ws, error);
+            await handler(ctx, ws, error);
         },
     };
 
     return {
-        doCtx,
-        ctx: state,
+        ctx,
         env,
         vars,
         ready,

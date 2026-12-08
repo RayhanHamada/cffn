@@ -2,11 +2,11 @@
 export type DoSerializable<Value> = Rpc.Serializable<Value>;
 
 /**
- * A Durable Object RPC handler. The generated Durable Object injects `doCtx`
+ * A Durable Object RPC handler. The generated Durable Object injects `ctx`
  * as the first argument; callers only supply the remaining arguments.
  */
 export type DoHandler<Ctx, Args extends unknown[], Result> = (
-    doCtx: Ctx,
+    ctx: Ctx,
     ...args: Args
 ) => Result | Promise<Result>;
 
@@ -21,14 +21,14 @@ export const DO_DEFINITION: unique symbol = Symbol.for(
 );
 
 /** A method entry in a Durable Object definition. */
-export type DoMethodEntry<Ctx> = (doCtx: Ctx, ...args: never[]) => unknown;
+export type DoMethodEntry<Ctx> = (ctx: Ctx, ...args: never[]) => unknown;
 
 /** A map of method names to handlers. */
 export type DoMethods<Ctx> = Record<string, DoMethodEntry<Ctx>>;
 
-/** The callable surface of one method, with `doCtx` removed and the result awaited. */
+/** The callable surface of one method, with `ctx` removed and the result awaited. */
 export type DoPublicMethod<Entry> = Entry extends (
-    doCtx: never,
+    ctx: never,
     ...args: infer Args
 ) => infer Result
     ? (...args: Args) => Promise<Awaited<Result>>
@@ -48,14 +48,14 @@ export type DoPublicMethods<Methods> = {
  * @internal
  */
 export const invokeMethod = async <Ctx, Result>(
-    handler: (doCtx: Ctx, ...args: never[]) => unknown,
-    doCtx: Ctx,
+    handler: (ctx: Ctx, ...args: never[]) => unknown,
+    ctx: Ctx,
     args: readonly unknown[]
 ): Promise<Result> => {
     const callable = handler as unknown as (
-        doCtx: Ctx,
+        ctx: Ctx,
         ...args: unknown[]
     ) => unknown;
 
-    return (await callable(doCtx, ...args)) as Result;
+    return (await callable(ctx, ...args)) as Result;
 };
