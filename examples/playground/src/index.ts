@@ -1,4 +1,4 @@
-import { getDoStub, getWorkflowStub } from "cffn";
+import { getDoStub, getWorkflowStub, handlers } from "cffn";
 
 import { Counter } from "./counter.ts";
 import { OrderWorkflow } from "./order-workflow.ts";
@@ -16,7 +16,7 @@ export { OrderWorkflow } from "./order-workflow.ts";
  * `/bare/*` uses a plain `DurableObject` subclass through the typed loopback
  * namespace from `ctx.exports`, with no `cffn` involved.
  */
-export default {
+export default handlers({
     async fetch(request, env, ctx) {
         const url = new URL(request.url);
         const name = url.searchParams.get("name") ?? "global";
@@ -31,7 +31,7 @@ export default {
 
         return await handleCffn(request, url, name, env);
     },
-} satisfies ExportedHandler<Env>;
+});
 
 const handleBare = async (
     request: Request,

@@ -1,0 +1,77 @@
+---
+title: cffn
+description: A functional API over Cloudflare Workers, Durable Objects, and Workflows.
+---
+
+cffn turns Cloudflare's [Durable Objects](https://developers.cloudflare.com/durable-objects/), [Workflows](https://developers.cloudflare.com/workflows/), and Worker entrypoints into plain definitions. You describe state, RPC methods, and lifecycle hooks; cffn compiles them into real runtime objects that Workers binds like any other class or `ExportedHandler`.
+
+Inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typescript).
+
+<Cards>
+    <Card
+        title="Getting started"
+        description="Install cffn, declare a Durable Object, and bind it with the cf CLI."
+        href="/docs/getting-started"
+    />
+    <Card
+        title="Durable Objects"
+        description="vars, methods, init, alarms, fetch, WebSockets, typed stubs, and tests."
+        href="/docs/durable-objects"
+    />
+    <Card
+        title="Workflows"
+        description="Steps, lifecycle hooks, typed workflow clients, and replay rules."
+        href="/docs/workflows"
+    />
+</Cards>
+
+## Quickstart
+
+```ts title="src/counter.ts"
+import { defineDurableObject } from "cffn";
+
+export const Counter = defineDurableObject({
+    vars: { hits: 0 },
+    methods: {
+        increment(doCtx, by: number) {
+            doCtx.vars.hits += by;
+
+            return doCtx.vars.hits;
+        },
+    },
+});
+```
+
+```ts title="src/index.ts"
+import { getDoStub, handlers } from "cffn";
+
+import { Counter } from "./counter.ts";
+
+export { Counter };
+
+export default handlers({
+    async fetch(_request, env) {
+        const counter = getDoStub(Counter, env.COUNTER, "global");
+        const hits = await counter.increment(1);
+
+        return Response.json({ hits });
+    },
+});
+```
+
+`Counter` is a `DurableObject<Env>` subclass. `doCtx` is injected at call time, methods keep their declared arguments, and callers get `Promise<Awaited<Result>>` back. `handlers` types the Worker default export while keeping the native `ExportedHandler` argument order. [Getting started](/docs/getting-started) covers the binding and `cloudflare.config.ts` side.
+
+## What cffn adds
+
+|  | `defineDurableObject` | `defineWorkflow` |
+| --- | --- | --- |
+| Compiles to | `DurableObject<Env>` subclass | `WorkflowEntrypoint<Env, Params>` subclass |
+| Typed client | `getDoStub(Counter, env.COUNTER, name)` | `getWorkflowStub(Workflow, env.WORKFLOW)` |
+| Local tests | `createTestDoCtx(Counter, { env })` | `introspectWorkflowInstance` from `cloudflare:test` |
+| State | `vars` + `doCtx.storage` | `wf.params` + step results |
+| Hooks | `init`, `alarm`, `fetch`, `websocket` | `init`, `onStart`, `onComplete`, `onError` |
+
+<Callout title="Read the runtime caveats">
+    `vars` is not durable: it dies with the instance. Workflows replay `run`
+    after a restart. Each guide covers what that means for your handlers.
+</Callout>

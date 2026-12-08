@@ -1,0 +1,295 @@
+---
+title: Durable Objects
+description: The defineDurableObject API, typed stubs, and the unit-test harness.
+---
+
+`defineDurableObject` compiles a plain definition into a `DurableObject<Env>` subclass. Every handler receives a `doCtx`; RPC callers never pass it.
+
+## Definition
+
+```ts
+import { defineDurableObject } from "cffn";
+
+export const Counter = defineDurableObject({
+    vars: { hits: 0 },
+    methods: {
+        increment(doCtx, by: number) {
+            doCtx.vars.hits += by;
+
+            return doCtx.vars.hits;
+        },
+    },
+});
+```
+
+### Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `methods` | `{ [name]: (doCtx, ...args) => Result }` | RPC handlers. The instance exposes each as `(...args) => Promise<Awaited<Result>>`. |
+| `vars` | `Vars \| (ctx, env) => Vars` | Per-instance state. See [vars](#vars). |
+| `init` / `setup` | `(doCtx) => void \| Promise<void>` | Runs inside `ctx.blockConcurrencyWhile(...)` before any RPC, alarm, fetch, or WebSocket event. `init` wins when both are set. |
+| `alarm` | `(doCtx, alarmInfo?) => void \| Promise<void>` | Scheduled alarm handler. |
+| `fetch` | `(doCtx, request) => Response \| Promise<Response>` | Handles `stub.fetch(...)`. |
+| `connect` | `(doCtx, socket) => void \| Promise<void>` | Inbound raw TCP from `stub.connect(...)`. Public beta. |
+| `websocket` | `{ message?, close?, error? }` | Hibernatable WebSocket handlers. |
+
+Method names reserved by the runtime (`fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`, `dup`, `constructor`), plus `id`, `name`, and `then`, are rejected at definition time. Use the definition fields for lifecycle events.
+
+### `doCtx`
+
+```ts
+interface DoContext<Env, Vars> {
+    readonly ctx: DurableObjectState;
+    readonly env: Env;
+    readonly id: DurableObjectId;
+    readonly storage: DurableObjectStorage;
+    readonly vars: Vars;
+}
+```
+
+`ctx`, `env`, `id`, and `storage` are the Cloudflare surfaces you already know; `vars` is the value from the definition.
+
+<Callout title="Env is inferred">
+`Env` defaults to `Cloudflare.Env`, so generated binding types reach every handler without a type argument. To use a hand-written interface, annotate one handler context — `init: (doCtx: DoContext<MyEnv, MyVars>) => ...` — and the rest of the definition follows.
+
+Do not pass only `<MyEnv>`: TypeScript fills the remaining generics with their defaults, and `vars` degrades to `undefined` in handlers.
+
+</Callout>
+
+## `vars`
+
+`vars` is per-**active instance**. It is rebuilt on every construction and lost on eviction or hibernation.
+
+### Plain value
+
+A plain value is deep-cloned with `structuredClone` for each instance, so two objects in one isolate never share mutable state. It must be structured-cloneable.
+
+```ts
+const Counter = defineDurableObject({
+    vars: { hits: 0, recent: [] as number[] },
+    methods: {
+        hit(doCtx) {
+            doCtx.vars.recent.push(++doCtx.vars.hits);
+
+            return doCtx.vars.hits;
+        },
+    },
+});
+```
+
+A non-cloneable value throws at definition time.
+
+### Factory
+
+Use a factory when state needs functions, closures, `WeakMap`s, or `env` at construction.
+
+```ts
+interface SessionVars {
+    id: string;
+    greeting: string;
+    cache: WeakMap<object, string>;
+}
+
+const Session = defineDurableObject({
+    vars: (ctx, env: { readonly GREETING: string }): SessionVars => ({
+        id: ctx.id.toString(),
+        greeting: env.GREETING,
+        cache: new WeakMap<object, string>(),
+    }),
+    methods: {
+        greeting: (doCtx) => doCtx.vars.greeting,
+    },
+});
+```
+
+Annotate both the `env` parameter and the return type so `Env` and `Vars` are inferred everywhere.
+
+Because a bare function is always read as a factory, store a function inside vars by wrapping it: `vars: () => ({ log: (line: string) => console.log(line) })`.
+
+## Methods and RPC
+
+Arguments and results cross the RPC boundary as structured-cloneable values. For anything that must be checked at the type level, `DoSerializable<T>` is exported as an alias for the Workers serialization constraint.
+
+```ts
+const Store = defineDurableObject({
+    methods: {
+        async put(doCtx, key: string, value: string) {
+            await doCtx.storage.put(key, value);
+
+            return { key, value };
+        },
+        async get(doCtx, key: string) {
+            return await doCtx.storage.get<string>(key);
+        },
+    },
+});
+```
+
+## Lifecycle
+
+`init` runs in `ctx.blockConcurrencyWhile(...)` and completes before any RPC, alarm, fetch, or WebSocket event. It runs again on every construction, including after eviction, so keep it short and idempotent. Awaiting an event that needs the same object inside `init` deadlocks construction.
+
+```ts
+const Counter = defineDurableObject({
+    vars: { total: 0 },
+    init: async (doCtx) => {
+        doCtx.vars.total = (await doCtx.storage.get<number>("total")) ?? 0;
+    },
+    methods: {
+        async increment(doCtx, by: number) {
+            const total = doCtx.vars.total + by;
+            doCtx.vars.total = total;
+            await doCtx.storage.put("total", total);
+
+            return total;
+        },
+    },
+});
+```
+
+`alarm`, `fetch`, `connect`, and the `websocket` handlers are installed on the prototype only when declared, and they all wait for `init` first.
+
+## Alarms
+
+`alarm` only runs after `ctx.storage.setAlarm(...)`. Like every handler, it is awaited and must tolerate retries.
+
+```ts
+const Counter = defineDurableObject({
+    vars: { lastAlarmAt: null as number | null },
+    methods: {
+        async scheduleReset(doCtx, delayMs: number) {
+            const scheduledAt = Date.now() + Math.max(0, delayMs);
+            await doCtx.storage.setAlarm(scheduledAt);
+
+            return { scheduledAt };
+        },
+    },
+    alarm: async (doCtx, info) => {
+        doCtx.vars.lastAlarmAt = info?.scheduledTime ?? Date.now();
+        await doCtx.storage.put("lastAlarmAt", doCtx.vars.lastAlarmAt);
+    },
+});
+```
+
+## fetch and WebSockets
+
+`fetch` receives `stub.fetch(...)` calls. For hibernation, hand the server socket to `ctx.acceptWebSocket(...)`; the `websocket` handlers then run on wake. `vars` does not survive hibernation, so per-socket state belongs in `ws.serializeAttachment(...)` or storage.
+
+```ts
+const Chat = defineDurableObject({
+    fetch: (doCtx, request) => {
+        if (request.headers.get("Upgrade") !== "websocket") {
+            return Response.json({ url: request.url });
+        }
+
+        const pair = new WebSocketPair();
+        const [client, server] = Object.values(pair);
+
+        doCtx.ctx.acceptWebSocket(server);
+
+        return new Response(null, { status: 101, webSocket: client });
+    },
+    websocket: {
+        message: (_doCtx, ws, message) => {
+            ws.send(`echo:${String(message)}`);
+        },
+        error: (_doCtx, _ws, error) => {
+            console.error("socket error", error);
+        },
+    },
+});
+```
+
+On compatibility dates below `2026-04-07`, call `ws.close(code, reason)` inside `close`; newer dates reply automatically.
+
+`connect` receives inbound raw TCP and must keep its promise pending for the connection's lifetime; callers open it with `stub.connect(address, options)`.
+
+## Typed stubs
+
+`getDoStub` strips `doCtx` from each method and returns `Promise<Awaited<Result>>`.
+
+```ts
+import { getDoStub } from "cffn";
+
+const counter = getDoStub(Counter, env.COUNTER, "global");
+const hits = await counter.increment(1);
+```
+
+| Target | Behavior |
+| --- | --- |
+| `"global"` | `namespace.idFromName("global")` |
+| `someDurableObjectId` | Used as-is |
+| `{ newUniqueId: {} }` | `namespace.newUniqueId(...)`; a fresh object per call |
+| `{ idFromString: "550e8400-..." }` | `namespace.idFromString(...)` |
+
+The class-first overload types methods even when the binding is unparameterized. A namespace already typed as `DurableObjectNamespace<InstanceType<typeof Counter>>` also works without the class:
+
+```ts
+const typed = getDoStub(
+    env.COUNTER as DurableObjectNamespace<InstanceType<typeof Counter>>,
+    "global"
+);
+```
+
+Lifecycle methods are not exposed as RPC methods. `newUniqueId` creates a new object on every call; persist `stub.id` if you need to find it again.
+
+## Testing
+
+`createTestDoCtx` builds an in-memory `DurableObjectState`, runs `init` the same way the class does, and exposes a runner for every declared handler.
+
+```ts
+import { createTestDoCtx } from "cffn";
+import { expect, it } from "vitest";
+
+import { Counter } from "./counter.ts";
+
+it("increments in vars", async () => {
+    const test = createTestDoCtx(Counter, {
+        env: { COUNTER: {} as DurableObjectNamespace },
+    });
+
+    await test.call("increment", 2);
+    expect(test.vars.hits).toBe(2);
+});
+```
+
+The harness exposes `doCtx`, `ctx`, `env`, `vars`, `ready`, `call(name, ...args)` with the definition's argument/result types, plus `alarm`, `fetch`, `connect`, and `websocket.message/close/error`. Each runner matches one definition field; calling one for a missing handler throws.
+
+It provides an in-memory key/value `storage`, a mock `blockConcurrencyWhile`, and mock `acceptWebSocket`/`getWebSockets`. SQL, facets, bookmarks, synchronous storage, and real sockets are not implemented; pass `options.state` to supply a different state surface.
+
+<Callout type="warn" title="Alias cloudflare:workers in plain Node">
+Importing a compiled class also imports the Workers base class. Under a plain Node Vitest process, alias the module:
+
+```ts title="vitest.config.ts"
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+    test: {
+        alias: { "cloudflare:workers": "./test/cloudflare-workers-shim.ts" },
+    },
+});
+```
+
+```ts title="test/cloudflare-workers-shim.ts"
+export class DurableObject<Env = unknown> {
+    protected ctx: DurableObjectState;
+    protected env: Env;
+
+    constructor(ctx: DurableObjectState, env: Env) {
+        this.ctx = ctx;
+        this.env = env;
+    }
+}
+```
+
+With `@cloudflare/vitest-plugin` there is no alias to add, and you can test against the real runtime instead.
+
+</Callout>
+
+## Edge cases
+
+- **Prototype surface.** Wrappers are installed on the class prototype. Export the class value itself.
+- **Hibernation.** WebSocket handlers run after a wake, but `vars` starts over. Use attachments or storage.
+- **No shutdown hook.** Write durable state incrementally; there is no eviction callback to flush on.
+- **Bundle boundary.** `cloudflare:workers` stays external in the published bundle and resolves from the Workers runtime.

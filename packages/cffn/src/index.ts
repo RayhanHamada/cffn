@@ -22,6 +22,8 @@ export {
     defineDurableObject,
 } from "./define.ts";
 
+export { type HandlersDefinition, handlers } from "./handlers.ts";
+
 export {
     type DoHandler,
     type DoMethodEntry,

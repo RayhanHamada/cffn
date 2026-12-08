@@ -20,14 +20,14 @@
     "devDependencies": {
         "@interfere/landmines": "^0.1.1",
         "@shadcn/lint": "^0.2.5",
-        "tsrs": "^7.1.0-rc.1",
         "ultracite": "8.3.2",
         "vite": "catalog:",
         "vite-plus": "catalog:"
     },
     "overrides": {
         "vite": "catalog:",
-        "vitest": "5.1.2"
+        "vitest": "5.1.2",
+        "zod": "4.6.7"
     },
     "devEngines": {
         "packageManager": {

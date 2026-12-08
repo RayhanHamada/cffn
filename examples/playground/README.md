@@ -5,7 +5,7 @@ A minimal Worker that demonstrates `cffn` end to end:
 - `src/counter.ts` defines a Durable Object with plain methods, per-instance `vars`, `init`, `alarm`, `fetch`, and hibernatable WebSocket handlers, built with `cffn`.
 - `src/bare.ts` is the same object written by hand as a plain `DurableObject` subclass, with no `cffn`: class fields, public RPC methods, constructor `blockConcurrencyWhile`, and overridden lifecycle hooks. Compare the two files side by side.
 - `src/order-workflow.ts` defines a Workflow with `defineWorkflow`: typed parameters, declared steps with retry/timeout, `run` with the native `event`/`step` arguments, and `init`/`onStart`/`onComplete`/`onError` lifecycle hooks.
-- `src/index.ts` resolves a named instance with `getDoStub` for the `cffn` object, uses `ctx.exports.BareCounter` for the bare object, and starts/inspects the workflow through `getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW)`.
+- `src/index.ts` wraps the Worker default export with `handlers`, resolves a named instance with `getDoStub` for the `cffn` object, uses `ctx.exports.BareCounter` for the bare object, and starts/inspects the workflow through `getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW)`.
 - `cloudflare.config.ts` declares the two Durable Object exports, the Workflow export, and their bindings with the `cf` CLI.
 - `test/index.test.ts`, `test/bare.test.ts`, and `test/workflow.test.ts` exercise the real runtime (workerd) through `@cloudflare/vitest-plugin`.
 

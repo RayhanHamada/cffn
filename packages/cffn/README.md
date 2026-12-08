@@ -1,6 +1,6 @@
 # cffn
 
-A small, functional API over Cloudflare Durable Objects and Workflows.
+A small, functional API over Cloudflare Workers, Durable Objects, and Workflows.
 
 Instead of hand-writing a `DurableObject` subclass, describe the object as a plain definition:
 
@@ -148,22 +148,24 @@ Export the object and create a stub from a Worker:
 
 ```ts
 // src/index.ts
-import { getDoStub } from "cffn";
+import { getDoStub, handlers } from "cffn";
 
 import { Counter, type Env } from "./counter.ts";
 
 export { Counter };
 
-export default {
-    async fetch(request: Request, env: Env) {
+export default handlers({
+    async fetch(_request, env: Env) {
         const counter = getDoStub(Counter, env.COUNTER, "global");
         const hits = await counter.increment(1);
         const description = await counter.describe();
 
         return Response.json({ hits, description });
     },
-};
+});
 ```
+
+Annotating `env` pins the hand-written `Env` for every handler in the definition.
 
 ### Cloudflare CLI (`cf`) configuration
 
@@ -367,7 +369,7 @@ export class DurableObject<Env = unknown> {
 }
 ```
 
-Projects using `@cloudflare/vitest-pool-workers` resolve `cloudflare:workers` natively and do not need the alias.
+`@cloudflare/vitest-plugin` runs tests in workerd and resolves `cloudflare:workers` natively, with no alias to add.
 
 The harness exposes:
 
@@ -377,7 +379,30 @@ The harness exposes:
 - `alarm(info?)`, `fetch(request)`, `connect(socket)`
 - `websocket.message/close/error`
 
-It includes an in-memory key/value `storage` implementation and a mock `blockConcurrencyWhile`. SQL, sync KV, bookmarks, facets, and real WebSockets are not implemented; supply `options.state` if a test needs a different state surface.
+It includes an in-memory key/value `storage` implementation and a mock `blockConcurrencyWhile`. SQL, synchronous storage, bookmarks, facets, and real WebSockets are not implemented; supply `options.state` if a test needs a different state surface.
+
+## Worker handlers
+
+`handlers` types a plain object as the Worker's `ExportedHandler` default export. Every field keeps the native Cloudflare signature: `(event, env, ctx)`.
+
+```ts
+import { handlers } from "cffn";
+
+export default handlers({
+    fetch: (request, env) =>
+        Response.json({ url: request.url, greeting: env.GREETING }),
+
+    async scheduled(controller, env) {
+        await env.JOB.run(controller.scheduledTime);
+    },
+});
+```
+
+The supported fields mirror `ExportedHandler`: `fetch`, `connect`, `tail`, `trace`, `tailStream`, `scheduled`, `test`, `email`, and `queue`. The object is returned unchanged, so omitted fields stay omitted.
+
+`Env` defaults to `Cloudflare.Env`. Annotate an `env` parameter (`env: MyEnv`) or pass `handlers<MyEnv>(...)` to pin another environment. `QueueMessage` is inferred from an annotated `MessageBatch<T>` or set as the second type argument.
+
+A plain `ExportedHandler` object remains fully supported; `handlers` is a typed wrapper, not a runtime adapter.
 
 ## Workflows
 

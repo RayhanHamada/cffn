@@ -1,0 +1,41 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+html {
+    scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+    margin-right: 0px !important;
+    --removed-body-scroll-bar-size: 0px !important;
+}
+
+.landing-hero-glow {
+    background: radial-gradient(
+        70% 60% at 50% 0%,
+        color-mix(in oklab, var(--color-fd-primary) 14%, transparent),
+        transparent 70%
+    );
+}
+
+.landing-grid {
+    background-image:
+        linear-gradient(to right, var(--color-fd-border) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--color-fd-border) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(60% 50% at 50% 20%, black, transparent);
+}
+
+.landing-closing-glow {
+    background: radial-gradient(
+        60% 100% at 50% 100%,
+        color-mix(in oklab, var(--color-fd-primary) 12%, transparent),
+        transparent 70%
+    );
+}
+
+.landing-code {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-fd-border) transparent;
+}

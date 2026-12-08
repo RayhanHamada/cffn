@@ -14,7 +14,7 @@ const ADDITIONAL_IGNORE_PATTERNS: string[] = ["**/*.md"];
 
 export default defineProject({
     test: {
-        projects: ["packages/*", "examples/*"],
+        projects: ["packages/*", "examples/*", "apps/*"],
     },
 
     staged: {
