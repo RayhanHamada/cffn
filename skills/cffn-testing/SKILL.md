@@ -2,7 +2,7 @@
 name: cffn-testing
 description: Test cffn Durable Objects, Workflows, and handlers in plain Node or the real Workers runtime with createTestDoCtx, vitest-plugin workerd tests, runDurableObjectAlarm, and introspectWorkflowInstance. Use when adding unit tests for a cffn definition, mocking Durable Object state, running tests inside workerd, or introspecting a workflow instance.
 license: MIT
-compatibility: Requires the cffn package; real-runtime tests need @cloudflare/vitest-plugin and a Workers project.
+compatibility: Requires the @cffn/cffn package; real-runtime tests need @cloudflare/vitest-plugin and a Workers project.
 metadata:
   author: RayhanHamada
   version: "0.2.0"
@@ -15,7 +15,7 @@ Two layers: `createTestDoCtx` for a fast in-memory unit test of one definition, 
 ## Unit tests with `createTestDoCtx`
 
 ```ts
-import { createTestDoCtx } from "cffn";
+import { createTestDoCtx } from "@cffn/cffn";
 import { expect, it } from "vitest";
 
 import { Counter } from "./counter.ts";
@@ -106,7 +106,7 @@ export default defineConfig({
 Inside workerd, `env` and `exports` come from `cloudflare:workers`:
 
 ```ts
-import { getDoStub } from "cffn";
+import { getDoStub } from "@cffn/cffn";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";

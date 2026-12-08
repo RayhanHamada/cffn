@@ -1,11 +1,11 @@
-# cffn
+# @cffn/cffn
 
 A small, functional API over Cloudflare Workers, Durable Objects, and Workflows.
 
 Instead of hand-writing a `DurableObject` subclass, describe the object as a plain definition:
 
 ```ts
-import { defineDurableObject } from "cffn";
+import { defineDurableObject } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
@@ -23,7 +23,7 @@ export const Counter = defineDurableObject({
 Workflows use the same shape: declare steps, a `run` body, and lifecycle hooks instead of extending `WorkflowEntrypoint`.
 
 ```ts
-import { defineWorkflow } from "cffn";
+import { defineWorkflow } from "@cffn/cffn";
 
 export const OrderWorkflow = defineWorkflow<Env, { orderId: string }>()({
     steps: {
@@ -38,7 +38,7 @@ export const OrderWorkflow = defineWorkflow<Env, { orderId: string }>()({
 ## Install
 
 ```bash
-npm install cffn
+npm install @cffn/cffn
 ```
 
 The package uses `DurableObject` from `cloudflare:workers`. Workers projects must include the Workers runtime types:
@@ -57,7 +57,7 @@ Use a compatibility date on or after `2024-04-03` to enable JavaScript-native RP
 
 ```ts
 // src/counter.ts
-import { defineDurableObject, type DoContext } from "cffn";
+import { defineDurableObject, type DoContext } from "@cffn/cffn";
 
 export interface Env {
     readonly COUNTER: DurableObjectNamespace;
@@ -148,7 +148,7 @@ Export the object and create a stub from a Worker:
 
 ```ts
 // src/index.ts
-import { getDoStub, handlers } from "cffn";
+import { getDoStub, handlers } from "@cffn/cffn";
 
 import { Counter, type Env } from "./counter.ts";
 
@@ -321,7 +321,7 @@ Stub methods return `Promise<Awaited<Result>>`. Reserved lifecycle methods (`ala
 Unit-test a definition without a Workers runtime server:
 
 ```ts
-import { createTestDoCtx } from "cffn";
+import { createTestDoCtx } from "@cffn/cffn";
 import { expect, it } from "vitest";
 
 import { Counter } from "./counter.ts";
@@ -386,7 +386,7 @@ It includes an in-memory key/value `storage` implementation and a mock `blockCon
 `handlers` types a plain object as the Worker's `ExportedHandler` default export. Every field keeps the native Cloudflare signature: `(event, env, ctx)`.
 
 ```ts
-import { handlers } from "cffn";
+import { handlers } from "@cffn/cffn";
 
 export default handlers({
     fetch: (request, env) =>
@@ -410,7 +410,7 @@ A plain `ExportedHandler` object remains fully supported; `handlers` is a typed 
 
 ```ts
 // src/order-workflow.ts
-import { defineWorkflow } from "cffn";
+import { defineWorkflow } from "@cffn/cffn";
 
 interface Env {
     readonly ORDERS: D1Database;
@@ -566,7 +566,7 @@ Named steps are executed through the native `step.do(...)`, so retries, timeouts
 Wrap a Workflow binding to type the whole client surface from the compiled class:
 
 ```ts
-import { getWorkflowStub } from "cffn";
+import { getWorkflowStub } from "@cffn/cffn";
 
 const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
 

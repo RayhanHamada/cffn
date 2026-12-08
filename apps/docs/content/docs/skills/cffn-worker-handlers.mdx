@@ -12,7 +12,7 @@ Install with `npx skills@latest add rayhanhamada/cffn`. This page is the `cffn-w
 The `ctx` here is the Workers `ExecutionContext` — `waitUntil`, `passThroughOnException`, `props`, `exports`. That is a different `ctx` from the `DoContext` a cffn Durable Object handler receives (`vars`, `id`, `storage`).
 
 ```ts
-import { handlers } from "cffn";
+import { handlers } from "@cffn/cffn";
 
 export default handlers({
     async fetch(request, env) {
@@ -68,7 +68,7 @@ Every field is optional and matches the native `ExportedHandler` member; omitted
 - **`tailStream`**: returns a handler object for the rest of the stream, or `undefined` to skip it.
 
 ```ts
-import { handlers } from "cffn";
+import { handlers } from "@cffn/cffn";
 
 interface MyEnv {
     readonly GREETING: string;

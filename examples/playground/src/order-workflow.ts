@@ -1,4 +1,4 @@
-import { defineWorkflow } from "cffn";
+import { defineWorkflow } from "@cffn/cffn";
 
 /** Payload used to start one order. */
 export interface OrderParams {
@@ -13,7 +13,7 @@ export interface OrderOutput {
 }
 
 /**
- * A workflow defined with `cffn` instead of a `WorkflowEntrypoint` subclass.
+ * A workflow defined with `@cffn/cffn` instead of a `WorkflowEntrypoint` subclass.
  *
  * The curried generics pin `Env` and the instance payload before handlers are
  * inferred, so every step and lifecycle hook gets fully typed `wf` contexts.

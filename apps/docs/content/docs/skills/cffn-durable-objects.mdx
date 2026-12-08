@@ -12,7 +12,7 @@ Install with `npx skills@latest add rayhanhamada/cffn`. This page is the `cffn-d
 ## Definition shape
 
 ```ts
-import { defineDurableObject } from "cffn";
+import { defineDurableObject } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
@@ -87,7 +87,7 @@ Environment typing: `Env` defaults to `Cloudflare.Env` (what `cf workers types` 
 ## Typed stubs
 
 ```ts
-import { getDoStub } from "cffn";
+import { getDoStub } from "@cffn/cffn";
 
 const counter = getDoStub(Counter, env.COUNTER, "global");
 await counter.increment(1);

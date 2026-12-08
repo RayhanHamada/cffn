@@ -2,7 +2,7 @@
 name: cffn-durable-objects
 description: Define and call Cloudflare Durable Objects with cffn's defineDurableObject and getDoStub. Use when writing a Durable Object definition, exposing RPC methods, managing `vars` versus `ctx.storage`, adding init/alarm/fetch/WebSocket lifecycle handlers, typing an `Env`, or resolving a typed stub from a binding.
 license: MIT
-compatibility: Requires the cffn package and a Workers project with `cloudflare:workers` types; compatibility date 2024-04-03 or later for RPC.
+compatibility: Requires the @cffn/cffn package and a Workers project with `cloudflare:workers` types; compatibility date 2024-04-03 or later for RPC.
 metadata:
   author: RayhanHamada
   version: "0.2.0"
@@ -15,7 +15,7 @@ metadata:
 ## Definition shape
 
 ```ts
-import { defineDurableObject } from "cffn";
+import { defineDurableObject } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
@@ -90,7 +90,7 @@ Environment typing: `Env` defaults to `Cloudflare.Env` (what `cf workers types` 
 ## Typed stubs
 
 ```ts
-import { getDoStub } from "cffn";
+import { getDoStub } from "@cffn/cffn";
 
 const counter = getDoStub(Counter, env.COUNTER, "global");
 await counter.increment(1);

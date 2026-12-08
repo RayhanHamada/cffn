@@ -5,7 +5,7 @@
 A small, functional API over Cloudflare Workers, Durable Objects, and Workflows, inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typescript) — a library for stateful actors on any platform.
 
 ```ts
-import { defineDurableObject, defineWorkflow } from "cffn";
+import { defineDurableObject, defineWorkflow } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
@@ -40,7 +40,7 @@ Inside a definition, `ctx` is the current Durable Object's context (`DoContext`)
 ## Clients
 
 ```ts
-import { getDoStub, getWorkflowStub, handlers } from "cffn";
+import { getDoStub, getWorkflowStub, handlers } from "@cffn/cffn";
 
 export default handlers({
     async fetch(_request, env) {
@@ -89,7 +89,7 @@ bun run ready  # build, check, skills, test: the same gate CI runs
 | `bun run test` | Test every workspace. |
 | `bun run dev` | Run the playground with `cf dev`. |
 
-Package-level scripts work too, for example `vp run cffn#test` or `vp run playground#dev`.
+Package-level scripts work too, for example `vp run @cffn/cffn#test` or `vp run playground#dev`.
 
 `apps/docs` is a Fumadocs site on TanStack Start, built and served on Cloudflare Workers by the Cloudflare Vite plugin. Run it with `vp run docs#dev` (port 3000) and deploy with `vp run docs#deploy`.
 
@@ -101,12 +101,26 @@ Package-level scripts work too, for example `vp run cffn#test` or `vp run playgr
 
 ## Releasing
 
-Publishing uses [Changesets](https://changesets.dev). `packages/cffn` is the only published package; `apps/*` and `examples/*` are private and are never versioned.
+Publishing uses [Changesets](https://changesets.dev). `packages/cffn` publishes as `@cffn/cffn`; `apps/*` and `examples/*` are private and are never versioned.
 
-1. `vp exec changeset` in the branch that changes `cffn`, and commit the generated `.changeset/*.md` file.
+1. `vp exec changeset` in the branch that changes `@cffn/cffn`, and commit the generated `.changeset/*.md` file.
 2. On `main`, `.github/workflows/release.yml` opens or updates a **Version Packages** PR with the bump and `CHANGELOG.md` entry.
-3. Merge that PR to release: the action publishes any version missing from the registry, pushes the `cffn@x.y.z` tag, and creates the GitHub release.
+3. Merge that PR to release: the action publishes any version missing from the registry, pushes the `@cffn/cffn@x.y.z` tag, and creates the GitHub release.
 
-Add the `NPM_TOKEN` repository secret (an npm automation token) to enable publishing. When it is absent, the workflow still opens Version Packages PRs, and merging one neither publishes nor fails — the release resumes once the secret is added.
+Publishing authenticates in one of two ways:
+
+- **Trusted publishing (recommended).** On npmjs.com → `@cffn/cffn` → Settings → Trusted publishing, add a GitHub Actions publisher for repository `RayhanHamada/cffn`, workflow `release.yml`, with **`npm publish` allowed** (not just stage). No secret is needed: npm exchanges the workflow's OIDC token for a short-lived credential and attaches provenance automatically. Trust can only be registered once the package exists, so the first version needs a one-off interactive publish:
+
+    ```bash
+    cd packages/cffn
+    NPM_CONFIG_FORCE=true npm publish --access public --tag latest
+    ```
+
+    `NPM_CONFIG_FORCE` is required for the reason described at the end of this section. `bun publish --access public --tag latest` also works and needs no override, but it does not build `dist` first, so run `vp run @cffn/cffn#build` beforehand. Answer the 2FA prompt npm prints (or run `npm login` first).
+- **`NPM_TOKEN`.** The token must be a granular access token created with **Bypass 2FA** enabled; any other token is rejected with `EOTP`/`E401`, and GitHub Actions cannot answer a one-time password. This path is deprecated: npm removes direct publishing with bypass-2FA tokens in January 2027.
+
+The npm scope `@cffn` must exist as an npm organization (or user) that owns the package before the first publish. Create it once on npmjs.com under the publishing account, then `npm publish` from `packages/cffn` resolves `@cffn/cffn` inside it.
+
+When neither is configured, the workflow still opens Version Packages PRs, and merging one neither publishes nor fails — the release resumes once authentication is available.
 
 `NPM_CONFIG_FORCE` is set on the release step: `changeset publish` shells out to `npm`, and the root `devEngines.packageManager` pins Bun, which npm refuses to satisfy (`EBADDEVENGINES`). Changesets still checks the registry first, so already-published versions are never republished.

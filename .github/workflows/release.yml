@@ -21,6 +21,10 @@ jobs:
         permissions:
             contents: write # push the version commit and release tags
             pull-requests: write # open/update the Version Packages PR
+            # Lets npm exchange a GitHub OIDC token for a short-lived publish
+            # credential once a trusted publisher is configured for release.yml.
+            # Without one, npm falls back to NPM_TOKEN.
+            id-token: write
         env:
             # Mirrored into `env` because secrets cannot be used in `if:` or `with:` expressions.
             NPM_TOKEN: ${{ secrets.NPM_TOKEN }}

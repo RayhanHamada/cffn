@@ -1,4 +1,4 @@
-import { getDoStub, getWorkflowStub, handlers } from "cffn";
+import { getDoStub, getWorkflowStub, handlers } from "@cffn/cffn";
 
 import { Counter } from "./counter.ts";
 import { OrderWorkflow } from "./order-workflow.ts";
@@ -12,9 +12,9 @@ export { OrderWorkflow } from "./order-workflow.ts";
 /**
  * HTTP surface for the playground.
  *
- * `/` and `/ws` use the `cffn` definition via `getDoStub`.
+ * `/` and `/ws` use the `@cffn/cffn` definition via `getDoStub`.
  * `/bare/*` uses a plain `DurableObject` subclass through the typed loopback
- * namespace from `ctx.exports`, with no `cffn` involved.
+ * namespace from `ctx.exports`, with no `@cffn/cffn` involved.
  */
 export default handlers({
     async fetch(request, env, ctx) {

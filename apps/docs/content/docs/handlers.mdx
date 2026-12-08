@@ -6,7 +6,7 @@ description: Type the Worker default export with handlers, for fetch, scheduled,
 `handlers` gives a plain object the shape of a Worker's default export. It keeps the native Cloudflare signature for every field, returns your object unchanged, and adds nothing at runtime.
 
 ```ts title="src/index.ts"
-import { handlers } from "cffn";
+import { handlers } from "@cffn/cffn";
 
 export default handlers({
     async fetch(request, env) {
@@ -30,7 +30,7 @@ Every handler keeps the native argument order `(event, env, ctx)`; the first arg
 `HandlersDefinition` is exported too, if you need to name the object type in a helper:
 
 ```ts
-import { type HandlersDefinition, handlers } from "cffn";
+import { type HandlersDefinition, handlers } from "@cffn/cffn";
 
 const definition: HandlersDefinition<MyEnv> = {
     fetch: (_request, env) => new Response(env.GREETING),

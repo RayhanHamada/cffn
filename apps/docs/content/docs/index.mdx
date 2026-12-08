@@ -40,7 +40,7 @@ Inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typ
 A Durable Object starts as a definition: some per-instance state and the methods callers can invoke.
 
 ```ts title="src/counter.ts"
-import { defineDurableObject } from "cffn";
+import { defineDurableObject } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
@@ -57,7 +57,7 @@ export const Counter = defineDurableObject({
 Export it from a Worker, then call it through a typed stub. The stub strips the definition's `ctx`, so callers only see the arguments you declared.
 
 ```ts title="src/index.ts"
-import { getDoStub, handlers } from "cffn";
+import { getDoStub, handlers } from "@cffn/cffn";
 
 import { Counter } from "./counter.ts";
 

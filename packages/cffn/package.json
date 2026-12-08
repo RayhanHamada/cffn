@@ -1,5 +1,5 @@
 {
-    "name": "cffn",
+    "name": "@cffn/cffn",
     "version": "0.1.0",
     "description": "A functional, typed API over Cloudflare Workers, Durable Objects, and Workflows.",
     "license": "MIT",
