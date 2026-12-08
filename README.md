@@ -66,17 +66,26 @@ Requires compatibility date `2024-04-03` or later for RPC, and `"types": ["@clou
 
 Full API: [`packages/cffn/README.md`](packages/cffn/README.md). Runnable Worker: [`examples/playground/README.md`](examples/playground/README.md).
 
+## Agent skills
+
+[`skills/`](skills/README.md) ships four agent skills in the [agentskills.io](https://agentskills.io/specification) format, discoverable by the [skills.sh](https://skills.sh) CLI: `cffn-durable-objects`, `cffn-workflows`, `cffn-worker-handlers`, and `cffn-testing`.
+
+```bash
+npx skills@latest add rayhanhamada/cffn
+```
+
 ## Development
 
 ```bash
 vp install     # installs every workspace; Node and Bun come from the package.json pins
-bun run ready  # build, check, test: the same gate CI runs
+bun run ready  # build, check, skills, test: the same gate CI runs
 ```
 
 | Command | Description |
 | --- | --- |
 | `bun run build` | Build every workspace package, including the Worker types `vp check` reads. |
 | `bun run check` | Format, lint, and type-check. |
+| `bun run check:skills` | Lint `skills/` with [`skill-check`](https://github.com/thedaviddias/skill-check) (`--strict`). |
 | `bun run test` | Test every workspace. |
 | `bun run dev` | Run the playground with `cf dev`. |
 

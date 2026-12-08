@@ -12,14 +12,16 @@
     "scripts": {
         "build": "vp run -r build",
         "check": "vp check",
+        "check:skills": "skill-check check skills --no-security-scan --strict && vpx apps/docs/scripts/sync-skills.ts --check",
         "test": "vp run -r test",
-        "ready": "vp run -r --no-cache build && vp check && vp run -r --no-cache test",
+        "ready": "vp run -r --no-cache build && vp check && vp run check:skills && vp run -r --no-cache test",
         "dev": "vp run playground#dev",
         "prepare": "vp config"
     },
     "devDependencies": {
         "@interfere/landmines": "^0.1.1",
         "@shadcn/lint": "^0.2.5",
+        "skill-check": "^1.2.0",
         "ultracite": "8.3.2",
         "vite": "catalog:",
         "vite-plus": "catalog:"

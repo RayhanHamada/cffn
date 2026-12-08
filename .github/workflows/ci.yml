@@ -28,6 +28,8 @@ jobs:
             # build output, so build before type-checking and testing.
             - run: vp run -r --no-cache build
 
+            - run: vp run check:skills
+
             # Type-check the playground against generated Worker types, which
             # the build emits into `.cloudflare/` (gitignored).
             - run: vp check

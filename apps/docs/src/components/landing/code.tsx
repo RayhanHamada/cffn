@@ -67,15 +67,16 @@ export const CodeWindow = ({ file, children }: WindowProps) => (
     </div>
 );
 
-const INSTALL_COMMAND = "npm i cffn";
+export const INSTALL_COMMAND = "npm i cffn";
+export const SKILLS_INSTALL_COMMAND = "npx skills@latest add rayhanhamada/cffn";
 
-export const InstallPill = () => {
+export const CommandPill = ({ command }: { readonly command: string }) => {
     const [copied, setCopied] = useState(false);
 
     const copy = () => {
         setCopied(true);
 
-        navigator.clipboard.writeText(INSTALL_COMMAND).catch(() => {
+        navigator.clipboard.writeText(command).catch(() => {
             setCopied(false);
         });
 
@@ -89,7 +90,7 @@ export const InstallPill = () => {
             <span aria-hidden className="text-fd-muted-foreground">
                 $
             </span>
-            <span>{INSTALL_COMMAND}</span>
+            <span>{command}</span>
             <button
                 className="border-fd-border bg-fd-background text-fd-muted-foreground hover:text-fd-foreground focus-visible:outline-fd-ring rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
                 onClick={copy}
@@ -100,3 +101,5 @@ export const InstallPill = () => {
         </div>
     );
 };
+
+export const InstallPill = () => <CommandPill command={INSTALL_COMMAND} />;

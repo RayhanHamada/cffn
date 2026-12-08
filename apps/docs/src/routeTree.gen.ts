@@ -13,8 +13,11 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LlmsFullDottxtRouteImport } from './routes/llms-full[.]txt'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
-import { Route as DocsChar123SplatChar125RouteImport } from './routes/docs/{-$splat}'
+import { Route as DocsIndexRouteImport } from './routes/docs/index'
+import { Route as DocsSplatRouteImport } from './routes/docs/$'
+import { Route as DotwellKnownAgentSkillsIndexDotjsonRouteImport } from './routes/[.]well-known.agent-skills.index[.]json'
 import { Route as OgDocsSplatRouteImport } from './routes/og/docs/$'
+import { Route as DotwellKnownAgentSkillsNameSKILLDotmdRouteImport } from './routes/[.]well-known.agent-skills.$name.SKILL[.]md'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -36,32 +39,55 @@ const ApiSearchRoute = ApiSearchRouteImport.update({
   path: '/api/search',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DocsChar123SplatChar125Route = DocsChar123SplatChar125RouteImport.update({
-  id: '/docs/{-$splat}',
-  path: '/docs/{-$splat}',
+const DocsIndexRoute = DocsIndexRouteImport.update({
+  id: '/docs/',
+  path: '/docs/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DocsSplatRoute = DocsSplatRouteImport.update({
+  id: '/docs/$',
+  path: '/docs/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotwellKnownAgentSkillsIndexDotjsonRoute =
+  DotwellKnownAgentSkillsIndexDotjsonRouteImport.update({
+    id: '/.well-known/agent-skills/index.json',
+    path: '/.well-known/agent-skills/index.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const OgDocsSplatRoute = OgDocsSplatRouteImport.update({
   id: '/og/docs/$',
   path: '/og/docs/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownAgentSkillsNameSKILLDotmdRoute =
+  DotwellKnownAgentSkillsNameSKILLDotmdRouteImport.update({
+    id: '/.well-known/agent-skills/$name/SKILL.md',
+    path: '/.well-known/agent-skills/$name/SKILL.md',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/api/search': typeof ApiSearchRoute
-  '/docs/{-$splat}': typeof DocsChar123SplatChar125Route
+  '/docs/$': typeof DocsSplatRoute
+  '/docs/': typeof DocsIndexRoute
+  '/.well-known/agent-skills/index.json': typeof DotwellKnownAgentSkillsIndexDotjsonRoute
   '/og/docs/$': typeof OgDocsSplatRoute
+  '/.well-known/agent-skills/$name/SKILL.md': typeof DotwellKnownAgentSkillsNameSKILLDotmdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/api/search': typeof ApiSearchRoute
-  '/docs/{-$splat}': typeof DocsChar123SplatChar125Route
+  '/docs/$': typeof DocsSplatRoute
+  '/docs': typeof DocsIndexRoute
+  '/.well-known/agent-skills/index.json': typeof DotwellKnownAgentSkillsIndexDotjsonRoute
   '/og/docs/$': typeof OgDocsSplatRoute
+  '/.well-known/agent-skills/$name/SKILL.md': typeof DotwellKnownAgentSkillsNameSKILLDotmdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -69,8 +95,11 @@ export interface FileRoutesById {
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/api/search': typeof ApiSearchRoute
-  '/docs/{-$splat}': typeof DocsChar123SplatChar125Route
+  '/docs/$': typeof DocsSplatRoute
+  '/docs/': typeof DocsIndexRoute
+  '/.well-known/agent-skills/index.json': typeof DotwellKnownAgentSkillsIndexDotjsonRoute
   '/og/docs/$': typeof OgDocsSplatRoute
+  '/.well-known/agent-skills/$name/SKILL.md': typeof DotwellKnownAgentSkillsNameSKILLDotmdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -79,24 +108,33 @@ export interface FileRouteTypes {
     | '/llms-full.txt'
     | '/llms.txt'
     | '/api/search'
-    | '/docs/{-$splat}'
+    | '/docs/$'
+    | '/docs/'
+    | '/.well-known/agent-skills/index.json'
     | '/og/docs/$'
+    | '/.well-known/agent-skills/$name/SKILL.md'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/llms-full.txt'
     | '/llms.txt'
     | '/api/search'
-    | '/docs/{-$splat}'
+    | '/docs/$'
+    | '/docs'
+    | '/.well-known/agent-skills/index.json'
     | '/og/docs/$'
+    | '/.well-known/agent-skills/$name/SKILL.md'
   id:
     | '__root__'
     | '/'
     | '/llms-full.txt'
     | '/llms.txt'
     | '/api/search'
-    | '/docs/{-$splat}'
+    | '/docs/$'
+    | '/docs/'
+    | '/.well-known/agent-skills/index.json'
     | '/og/docs/$'
+    | '/.well-known/agent-skills/$name/SKILL.md'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -104,8 +142,11 @@ export interface RootRouteChildren {
   LlmsFullDottxtRoute: typeof LlmsFullDottxtRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   ApiSearchRoute: typeof ApiSearchRoute
-  DocsChar123SplatChar125Route: typeof DocsChar123SplatChar125Route
+  DocsSplatRoute: typeof DocsSplatRoute
+  DocsIndexRoute: typeof DocsIndexRoute
+  DotwellKnownAgentSkillsIndexDotjsonRoute: typeof DotwellKnownAgentSkillsIndexDotjsonRoute
   OgDocsSplatRoute: typeof OgDocsSplatRoute
+  DotwellKnownAgentSkillsNameSKILLDotmdRoute: typeof DotwellKnownAgentSkillsNameSKILLDotmdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -138,11 +179,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSearchRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/docs/{-$splat}': {
-      id: '/docs/{-$splat}'
-      path: '/docs/{-$splat}'
-      fullPath: '/docs/{-$splat}'
-      preLoaderRoute: typeof DocsChar123SplatChar125RouteImport
+    '/docs/': {
+      id: '/docs/'
+      path: '/docs'
+      fullPath: '/docs/'
+      preLoaderRoute: typeof DocsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/docs/$': {
+      id: '/docs/$'
+      path: '/docs/$'
+      fullPath: '/docs/$'
+      preLoaderRoute: typeof DocsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/agent-skills/index.json': {
+      id: '/.well-known/agent-skills/index.json'
+      path: '/.well-known/agent-skills/index.json'
+      fullPath: '/.well-known/agent-skills/index.json'
+      preLoaderRoute: typeof DotwellKnownAgentSkillsIndexDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/og/docs/$': {
@@ -150,6 +205,13 @@ declare module '@tanstack/react-router' {
       path: '/og/docs/$'
       fullPath: '/og/docs/$'
       preLoaderRoute: typeof OgDocsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/agent-skills/$name/SKILL.md': {
+      id: '/.well-known/agent-skills/$name/SKILL.md'
+      path: '/.well-known/agent-skills/$name/SKILL.md'
+      fullPath: '/.well-known/agent-skills/$name/SKILL.md'
+      preLoaderRoute: typeof DotwellKnownAgentSkillsNameSKILLDotmdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -160,8 +222,13 @@ const rootRouteChildren: RootRouteChildren = {
   LlmsFullDottxtRoute: LlmsFullDottxtRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
   ApiSearchRoute: ApiSearchRoute,
-  DocsChar123SplatChar125Route: DocsChar123SplatChar125Route,
+  DocsSplatRoute: DocsSplatRoute,
+  DocsIndexRoute: DocsIndexRoute,
+  DotwellKnownAgentSkillsIndexDotjsonRoute:
+    DotwellKnownAgentSkillsIndexDotjsonRoute,
   OgDocsSplatRoute: OgDocsSplatRoute,
+  DotwellKnownAgentSkillsNameSKILLDotmdRoute:
+    DotwellKnownAgentSkillsNameSKILLDotmdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

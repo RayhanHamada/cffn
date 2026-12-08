@@ -12,7 +12,12 @@ import {
     Zap,
 } from "lucide-react";
 
-import { CodeWindow, InstallPill } from "@/components/landing/code";
+import {
+    CodeWindow,
+    CommandPill,
+    InstallPill,
+    SKILLS_INSTALL_COMMAND,
+} from "@/components/landing/code";
 import { baseOptions } from "@/lib/layout.shared";
 import { gitConfig } from "@/lib/shared";
 
@@ -188,16 +193,16 @@ const Hero = () => (
                 <div className="flex flex-wrap items-center justify-center gap-3">
                     <Link
                         className="bg-fd-primary text-fd-primary-foreground focus-visible:outline-fd-ring inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2"
-                        params={{ splat: "" }}
-                        to="/docs/{-$splat}"
+                        params={{ _splat: "" }}
+                        to="/docs/$"
                     >
                         Get started
                         <ArrowRight className="size-4" aria-hidden />
                     </Link>
                     <Link
                         className="border-fd-border bg-fd-card hover:bg-fd-accent focus-visible:outline-fd-ring inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-                        params={{ splat: "durable-objects" }}
-                        to="/docs/{-$splat}"
+                        params={{ _splat: "durable-objects" }}
+                        to="/docs/$"
                     >
                         Read the API
                     </Link>
@@ -284,8 +289,8 @@ const Features = () => (
                 </div>
                 <Link
                     className="text-fd-primary inline-flex items-center gap-1.5 text-sm font-medium"
-                    params={{ splat: "durable-objects" }}
-                    to="/docs/{-$splat}"
+                    params={{ _splat: "durable-objects" }}
+                    to="/docs/$"
                 >
                     Full Durable Objects guide
                     <ArrowRight className="size-4" aria-hidden />
@@ -420,22 +425,96 @@ const StubShowcase = () => (
                 <div className="mt-6 flex flex-wrap gap-3">
                     <Link
                         className="bg-fd-primary text-fd-primary-foreground inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
-                        params={{ splat: "getting-started" }}
-                        to="/docs/{-$splat}"
+                        params={{ _splat: "getting-started" }}
+                        to="/docs/$"
                     >
                         Wire it up
                         <ArrowRight className="size-4" aria-hidden />
                     </Link>
                     <Link
                         className="border-fd-border bg-fd-card inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium"
-                        params={{ splat: "workflows" }}
-                        to="/docs/{-$splat}"
+                        params={{ _splat: "workflows" }}
+                        to="/docs/$"
                     >
                         Workflows guide
                     </Link>
                 </div>
             </div>
             <CodeWindow file="src/index.ts">{STUB_CODE}</CodeWindow>
+        </div>
+    </section>
+);
+
+const AgentSkills = () => (
+    <section className="border-fd-border bg-fd-card/30 border-b">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 lg:grid-cols-2 lg:items-center">
+            <div>
+                <span className="border-fd-border bg-fd-card text-fd-muted-foreground inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium">
+                    <Terminal className="size-3.5" aria-hidden />
+                    Agent skills
+                </span>
+                <h2 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">
+                    Your agent already knows cffn.
+                </h2>
+                <p className="text-fd-muted-foreground mt-3">
+                    Four Agent Skills teach Claude Code, Codex, Cursor, and
+                    seventy more agents this API: Durable Objects, Workflows,
+                    Worker handlers, and testing. One command installs all of
+                    them into the agents it detects.
+                </p>
+                <ul className="mt-5 space-y-2.5 text-sm">
+                    {[
+                        "Compatible with the skills.sh CLI and the agentskills.io spec",
+                        "Generated docs pages mirror each SKILL.md, so nothing drifts",
+                        "Read every skill in the docs before installing",
+                    ].map((item) => (
+                        <li className="flex gap-2.5" key={item}>
+                            <span
+                                aria-hidden
+                                className="bg-fd-primary mt-1.5 size-1.5 shrink-0 rounded-full"
+                            />
+                            <span className="text-fd-muted-foreground">
+                                {item}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                    <Link
+                        className="bg-fd-primary text-fd-primary-foreground inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
+                        params={{ _splat: "skills" }}
+                        to="/docs/$"
+                    >
+                        Read the skills
+                        <ArrowRight className="size-4" aria-hidden />
+                    </Link>
+                </div>
+            </div>
+            <div className="min-w-0">
+                <div className="border-fd-border bg-fd-card overflow-hidden rounded-xl border shadow-2xl shadow-black/5 dark:shadow-black/40">
+                    <div className="border-fd-border flex items-center gap-2 border-b px-4 py-2.5">
+                        <span className="bg-fd-error/70 size-2.5 rounded-full" />
+                        <span className="bg-fd-warning/70 size-2.5 rounded-full" />
+                        <span className="bg-fd-success/70 size-2.5 rounded-full" />
+                    </div>
+                    <div className="flex flex-col gap-4 p-5">
+                        <pre className="landing-code overflow-x-auto font-mono text-xs leading-6">
+                            <code>
+                                <span className="text-fd-muted-foreground italic">
+                                    {
+                                        "# install every skill into detected agents\n"
+                                    }
+                                </span>
+                                {"$ "}
+                                {SKILLS_INSTALL_COMMAND}
+                            </code>
+                        </pre>
+                        <div>
+                            <CommandPill command={SKILLS_INSTALL_COMMAND} />
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </section>
 );
@@ -454,12 +533,19 @@ const Closing = () => (
                 Two guides, one install, no runtime wrapper. Start with the
                 Durable Object you already have in mind.
             </p>
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <div className="mt-4 flex flex-col items-center justify-center gap-2">
+                <CommandPill command={SKILLS_INSTALL_COMMAND} />
+                <p className="text-fd-muted-foreground text-xs">
+                    Optional: install the agent skills so your coding agent
+                    writes this API correctly on the first try.
+                </p>
+            </div>
+            <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <InstallPill />
                 <Link
                     className="bg-fd-primary text-fd-primary-foreground inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
-                    params={{ splat: "" }}
-                    to="/docs/{-$splat}"
+                    params={{ _splat: "" }}
+                    to="/docs/$"
                 >
                     Open the docs
                     <ArrowRight className="size-4" aria-hidden />
@@ -486,6 +572,7 @@ const Home = () => (
         <BeforeAfter />
         <Features />
         <Showcase />
+        <AgentSkills />
         <WorkflowShowcase />
         <StubShowcase />
         <Closing />

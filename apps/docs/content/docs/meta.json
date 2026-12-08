@@ -5,6 +5,7 @@
         "getting-started",
         "handlers",
         "durable-objects",
-        "workflows"
+        "workflows",
+        "skills"
     ]
 }

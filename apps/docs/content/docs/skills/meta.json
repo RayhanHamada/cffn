@@ -1,0 +1,10 @@
+{
+    "title": "Agent skills",
+    "pages": [
+        "index",
+        "cffn-durable-objects",
+        "cffn-testing",
+        "cffn-worker-handlers",
+        "cffn-workflows"
+    ]
+}
