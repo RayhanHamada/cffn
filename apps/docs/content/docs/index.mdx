@@ -3,7 +3,7 @@ title: cffn
 description: A functional API over Cloudflare Workers, Durable Objects, and Workflows.
 ---
 
-cffn turns Cloudflare's [Durable Objects](https://developers.cloudflare.com/durable-objects/), [Workflows](https://developers.cloudflare.com/workflows/), and Worker entrypoints into plain definitions. You describe state, RPC methods, and lifecycle hooks; cffn compiles them into real runtime objects that Workers binds like any other class or `ExportedHandler`.
+cffn lets you describe Cloudflare [Durable Objects](https://developers.cloudflare.com/durable-objects/), [Workflows](https://developers.cloudflare.com/workflows/), and Worker entrypoints as plain objects. You write down the state, the methods, and the lifecycle hooks; cffn compiles them into real runtime classes and handlers that Workers binds the usual way.
 
 Inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typescript).
 
@@ -12,6 +12,11 @@ Inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typ
         title="Getting started"
         description="Install cffn, declare a Durable Object, and bind it with the cf CLI."
         href="/docs/getting-started"
+    />
+    <Card
+        title="Worker handlers"
+        description="Type the default export for fetch, scheduled, queue, email, tail, and connect."
+        href="/docs/handlers"
     />
     <Card
         title="Durable Objects"
@@ -27,6 +32,8 @@ Inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typ
 
 ## Quickstart
 
+A Durable Object starts as a definition: some per-instance state and the methods callers can invoke.
+
 ```ts title="src/counter.ts"
 import { defineDurableObject } from "cffn";
 
@@ -41,6 +48,8 @@ export const Counter = defineDurableObject({
     },
 });
 ```
+
+Export it from a Worker, then call it through a typed stub. The stub strips `doCtx`, so callers only see the arguments you declared.
 
 ```ts title="src/index.ts"
 import { getDoStub, handlers } from "cffn";
@@ -59,7 +68,7 @@ export default handlers({
 });
 ```
 
-`Counter` is a `DurableObject<Env>` subclass. `doCtx` is injected at call time, methods keep their declared arguments, and callers get `Promise<Awaited<Result>>` back. `handlers` types the Worker default export while keeping the native `ExportedHandler` argument order. [Getting started](/docs/getting-started) covers the binding and `cloudflare.config.ts` side.
+`Counter` is a real `DurableObject<Env>` subclass, so the runtime treats it like any other bound class. `handlers` types the Worker default export while keeping the native `ExportedHandler` argument order. Once you are comfortable with this shape, [Getting started](/docs/getting-started) walks through the binding and `cloudflare.config.ts`.
 
 ## What cffn adds
 
@@ -71,7 +80,10 @@ export default handlers({
 | State | `vars` + `doCtx.storage` | `wf.params` + step results |
 | Hooks | `init`, `alarm`, `fetch`, `websocket` | `init`, `onStart`, `onComplete`, `onError` |
 
-<Callout title="Read the runtime caveats">
-    `vars` is not durable: it dies with the instance. Workflows replay `run`
-    after a restart. Each guide covers what that means for your handlers.
+`handlers` covers the third surface: the Worker's own `fetch`, `scheduled`, `queue`, `email`, `tail`, and `connect` entrypoints. It is a typed wrapper with no runtime behaviour of its own.
+
+<Callout title="Know what the runtime keeps">
+    `vars` is not durable: it lives as long as the instance does. Workflows
+    replay `run` after a restart. Each guide explains what that means for the
+    handlers you write.
 </Callout>

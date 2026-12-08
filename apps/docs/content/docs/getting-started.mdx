@@ -1,18 +1,59 @@
 ---
 title: Getting started
-description: Install cffn, declare a Durable Object, and run it locally with the cf CLI.
+description: Install cffn, declare a Durable Object, export it from a Worker, and run it locally.
 ---
+
+This guide takes you from an empty project to a working Durable Object. You will install cffn, describe an object, export it from a Worker, and call it through a typed stub.
 
 <Steps>
     <Step>
 
-## Install
+## Install cffn
+
+Pick the command for the package manager your project already uses. All of them install the same package.
+
+<Tabs groupId="package-manager" persist items={["npm", "pnpm", "yarn", "bun", "Vite+"]}>
+    <Tab value="npm">
 
 ```bash
 npm install cffn
 ```
 
-cffn imports `DurableObject` from `cloudflare:workers`. If you use the `cf` CLI, the generated `.cloudflare/types` declares that module and every binding. Otherwise add the runtime types yourself:
+    </Tab>
+    <Tab value="pnpm">
+
+```bash
+pnpm add cffn
+```
+
+    </Tab>
+    <Tab value="yarn">
+
+```bash
+yarn add cffn
+```
+
+    </Tab>
+    <Tab value="bun">
+
+```bash
+bun add cffn
+```
+
+    </Tab>
+    <Tab value="Vite+">
+
+```bash
+vp add cffn
+```
+
+    </Tab>
+
+</Tabs>
+
+Use a compatibility date on or after `2024-04-03`, because cffn relies on JavaScript-native RPC.
+
+cffn imports `DurableObject` from `cloudflare:workers`. If you use the `cf` CLI, the generated `.cloudflare/types` declares that module and every binding for you. Otherwise, add the Workers runtime types yourself:
 
 ```json title="tsconfig.json"
 {
@@ -25,7 +66,9 @@ cffn imports `DurableObject` from `cloudflare:workers`. If you use the `cf` CLI,
     </Step>
     <Step>
 
-## Declare a Durable Object
+## Describe a Durable Object
+
+Start with the state and the methods you need. `defineDurableObject` turns this description into a real class.
 
 ```ts title="src/counter.ts"
 import { defineDurableObject } from "cffn";
@@ -43,14 +86,14 @@ export const Counter = defineDurableObject({
 });
 ```
 
-`vars` is cheap per-instance state, rebuilt on every construction. Anything that must survive eviction belongs in `doCtx.storage`.
+`vars` is cheap per-instance state that is rebuilt every time the object is constructed. If a value must survive eviction, store it in `doCtx.storage` instead.
 
     </Step>
     <Step>
 
-## Export it from the Worker
+## Export the object from a Worker
 
-The runtime finds Durable Object classes by export name, so the compiled class must be a module export.
+The runtime finds Durable Object classes by their export name, so the compiled class has to be a module export.
 
 ```ts title="src/index.ts"
 import { getDoStub, handlers } from "cffn";
@@ -69,17 +112,19 @@ export default handlers({
 });
 ```
 
-`handlers` keeps the native `ExportedHandler` argument order — `(event, env, ctx)` per field — and returns the object typed as an `ExportedHandler`. A plain object works too; `handlers` only adds typing.
+`handlers` keeps the native `ExportedHandler` argument order: each field receives `(event, env, ctx)`. It returns your object unchanged and only adds type checking, so a plain object works too. See the [handlers guide](/docs/handlers) for every supported field.
 
-<Callout title="Export the returned value">
-    RPC wrappers live on the compiled class prototype. Export the value
-    `defineDurableObject` returns; do not wrap it or copy methods off it.
+<Callout title="Export the value that defineDurableObject returns">
+    The RPC wrappers live on the compiled class prototype. Export the returned
+    value directly; do not wrap it or copy methods off it.
 </Callout>
 
     </Step>
     <Step>
 
-## Declare the Worker
+## Declare the Worker and its bindings
+
+If you use the `cf` CLI, describe the Worker, its export, and the namespace binding in `cloudflare.config.ts`.
 
 ```ts title="cloudflare.config.ts"
 import { bindings, defineConfig, exports } from "cf/config";
@@ -104,14 +149,12 @@ export default defineConfig({
 });
 ```
 
-`exports.durableObject()` declares the class and its storage engine. `exportName` must match the exported class name, and `worker` names the Worker that defines it — use the same name for a self-binding.
-
-Importing the entrypoint with `{ type: "cf-worker" }` lets `cf` check the module's exports against `worker.exports`. A plain string path works too, without that check.
+`exports.durableObject()` declares the class and its storage engine. `exportName` must match the exported class name, and `worker` must name the Worker that defines it; for a self-binding, use the same name. Importing the entrypoint with `{ type: "cf-worker" }` lets `cf` check the module's exports against `worker.exports`. A plain string path also works, but then that check is skipped.
 
     </Step>
     <Step>
 
-## Run it
+## Run it locally
 
 ```bash
 cf dev            # local Worker at http://localhost:5173
@@ -119,7 +162,7 @@ cf build          # production build
 cf workers types  # regenerate .cloudflare/types/index.d.ts
 ```
 
-Include the generated types in `tsconfig.json`:
+Then include the generated types in `tsconfig.json`:
 
 ```json title="tsconfig.json"
 {
@@ -137,17 +180,22 @@ Include the generated types in `tsconfig.json`:
 
 </Steps>
 
-## Verify the binding
+## Check that the binding works
 
 ```bash
 curl "http://localhost:5173/?name=alice"
 ```
 
-The first request constructs the object for `alice`, runs `vars` and `init`, then calls `increment`.
+The first request creates the object for `alice`, runs `vars` and `init`, and then calls `increment`.
 
 ## Next steps
 
 <Cards>
+    <Card
+        title="handlers guide"
+        description="Type the Worker default export for fetch, scheduled, queue, email, tail, and connect."
+        href="/docs/handlers"
+    />
     <Card
         title="Durable Objects guide"
         description="vars, methods, lifecycle hooks, alarms, WebSockets, typed stubs, and the test harness."

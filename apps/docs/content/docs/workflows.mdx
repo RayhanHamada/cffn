@@ -1,9 +1,9 @@
 ---
 title: Workflows
-description: The defineWorkflow API, steps, lifecycle hooks, and typed clients.
+description: How to define a Workflow with steps, lifecycle hooks, and typed clients.
 ---
 
-`defineWorkflow` compiles a functional definition into a real `WorkflowEntrypoint<Env, Params>` subclass. Steps run through the native `step.do(...)`, so retries, timeouts, replay caching, and rollbacks keep working.
+You write a workflow as functions, and `defineWorkflow` compiles them into a real `WorkflowEntrypoint<Env, Params>` subclass. Steps run through the native `step.do(...)`, so retries, timeouts, replay caching, and rollbacks keep working.
 
 ## Definition
 
@@ -30,18 +30,18 @@ export const OrderWorkflow = defineWorkflow<Env, OrderParams>()({
 });
 ```
 
-The curried form (`defineWorkflow<Env, Params>()(...)`) pins `Env` and the payload before handlers are inferred, so every hook gets a typed `wf`. The direct form defaults `Env` to `Cloudflare.Env` and `Params` to `unknown`.
+The curried form, `defineWorkflow<Env, Params>()(...)`, pins `Env` and the payload type before any handler is inferred, so every hook gets a typed `wf`. If you call the direct form instead, `Env` defaults to `Cloudflare.Env` and `Params` to `unknown`.
 
 ### Fields
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `steps` | `{ [name]: handler \| { run, retries, timeout, sensitive, rollback, rollbackConfig } }` | Named steps callable through `wf.steps`. Optional when `run` calls the native `step`. |
-| `run` | `(wf, event, step) => Output` | The workflow body, with the native `event` and `step` alongside `wf`. |
-| `init` / `setup` | `(wf) => void \| Promise<void>` | Constructor hook, awaited before `onStart`/`run`. `init` wins. |
-| `onStart` | `(wf) => void \| Promise<void>` | After `init`, before `run`, on every engine lifetime. |
-| `onComplete` | `(wf, output) => void \| Promise<void>` | After `run` resolves, with the awaited output. |
-| `onError` | `(wf, error) => void \| Promise<void>` | When `init`, `onStart`, `run`, or `onComplete` throws. |
+| `steps` | `{ [name]: handler \| { run, retries, timeout, sensitive, rollback, rollbackConfig } }` | Named steps you can call through `wf.steps`. Optional when `run` calls the native `step`. |
+| `run` | `(wf, event, step) => Output` | The workflow body. It receives the native `event` and `step` next to `wf`. |
+| `init` / `setup` | `(wf) => void \| Promise<void>` | Constructor hook, awaited before `onStart`/`run`. `init` wins if you set both. |
+| `onStart` | `(wf) => void \| Promise<void>` | Runs after `init` and before `run`, on every engine lifetime. |
+| `onComplete` | `(wf, output) => void \| Promise<void>` | Runs after `run` resolves, with the awaited output. |
+| `onError` | `(wf, error) => void \| Promise<void>` | Runs when `init`, `onStart`, `run`, or `onComplete` throws. |
 
 ## Context
 
@@ -56,11 +56,11 @@ interface WorkflowContext<Env, Params> {
 }
 ```
 
-`run`, `onStart`, `onComplete`, and `onError` receive a `WorkflowRunContext`: the same fields plus `steps` and `runStep`. Step handlers receive a `WorkflowStepContext` with the shared fields plus the native `step`, `attempt`, and `config`. `init` receives `{ ctx, env }`.
+These interfaces build on each other. `run`, `onStart`, `onComplete`, and `onError` receive a `WorkflowRunContext`: the shared fields plus `steps` and `runStep`. Step handlers receive a `WorkflowStepContext`, with the shared fields plus the native `step`, `attempt`, and `config`. `init` receives `{ ctx, env }`.
 
 ## Steps
 
-A declared step is a named handler; its arguments come from the call site and its result is typed.
+A declared step is a named handler. You pass its arguments at the call site, and its return value keeps its type.
 
 ```ts
 const Import = defineWorkflow<Env, { readonly url: string }>()({
@@ -80,7 +80,7 @@ const Import = defineWorkflow<Env, { readonly url: string }>()({
 });
 ```
 
-Wrap a step to set its native config and a compensating action:
+Wrap a step in an object when you need native config or a compensating action:
 
 ```ts
 steps: {
@@ -97,11 +97,11 @@ steps: {
 },
 ```
 
-Rollback handlers run in reverse step-start order when the instance fails or is terminated with `rollback: true`; a failed step that registered one runs with `rollback.output` undefined.
+Rollback handlers run in reverse step-start order when the instance fails or is terminated with `rollback: true`. A failed step that registered one runs with `rollback.output` undefined.
 
 ### Dynamic step names
 
-Replay identity is the step name plus its invocation count, so names must be deterministic. Use `wf.runStep` to run a declared step under a computed name:
+A step's replay identity is its name plus how many times it has been invoked, so the names must be deterministic. To run a declared step under a computed name, use `wf.runStep`:
 
 ```ts
 async run(wf) {
@@ -111,12 +111,18 @@ async run(wf) {
 }
 ```
 
-Payloads and step values must be structured-cloneable. `WorkflowSerializable<T>` is exported as an alias for the Workers constraint.
+Payloads and step values must be structured-cloneable. `WorkflowSerializable<T>` is exported as an alias for that Workers constraint.
 
 ## Lifecycle
 
+The hooks run at fixed points around `run`:
+
 ```ts
 export const OrderWorkflow = defineWorkflow<Env, OrderParams>()({
+    steps: {
+        charge: (wf, amount: number) =>
+            `receipt:${amount}:${wf.params.orderId}`,
+    },
     init: async (_wf) => {
         // Once per instance lifetime, before onStart.
     },
@@ -135,32 +141,43 @@ export const OrderWorkflow = defineWorkflow<Env, OrderParams>()({
 });
 ```
 
-`onError` sees failures from `init`, `onStart`, `run`, and `onComplete`. The original error is rethrown after the hook settles; if the hook also throws, both are reported as an `AggregateError`.
+`onError` sees failures from `init`, `onStart`, `run`, and `onComplete`. Once the hook settles, the original error is rethrown. If the hook throws too, both are reported as an `AggregateError`.
 
 <Callout type="warn" title="Replay">
     A restarted instance re-executes `run` from the top. Only results of
-    `step.do(...)` — or a declared step — are cached. Hooks and side effects
+    `step.do(...)`, or of a declared step, are cached. Hooks and side effects
     outside a step run again, so keep them idempotent or move them into steps.
 </Callout>
 
 ## Binding a workflow
 
-Export the class and declare it under `worker.exports`. `exports.workflow({ name })` sets the stable Workflow name.
+Export the class from the Worker module, then declare it under `worker.exports`. `exports.workflow({ name })` sets the stable Workflow name.
 
 ```ts title="cloudflare.config.ts"
-exports: {
-    OrderWorkflow: exports.workflow({ name: "order-workflow" }),
-},
-env: {
-    ORDER_WORKFLOW: bindings.workflow({
-        name: "order-workflow",
-        worker: "order-worker",
-        exportName: "OrderWorkflow",
-    }),
-},
+import { bindings, defineConfig, exports } from "cf/config";
+
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+export default defineConfig({
+    worker: {
+        name: "order-worker",
+        entrypoint,
+        compatibilityDate: "2026-12-07",
+        exports: {
+            OrderWorkflow: exports.workflow({ name: "order-workflow" }),
+        },
+        env: {
+            ORDER_WORKFLOW: bindings.workflow({
+                name: "order-workflow",
+                worker: "order-worker",
+                exportName: "OrderWorkflow",
+            }),
+        },
+    },
+});
 ```
 
-`bindings.workflow({ name, ... })` must use the same `name` as `exports.workflow({ name })`, and `exportName` must match the exported class. Export the class from the Worker module:
+Both sides must agree: `bindings.workflow({ name, ... })` has to use the same `name` as `exports.workflow({ name })`, and `exportName` has to match the exported class. The class also has to be a module export from the Worker:
 
 ```ts title="src/index.ts"
 export { OrderWorkflow };
@@ -168,7 +185,7 @@ export { OrderWorkflow };
 
 ## Typed clients
 
-`getWorkflowStub` returns the binding itself with `create` params and `status().output` typed from the compiled class.
+`getWorkflowStub` returns the binding itself, with `create` params and `status().output` typed from the compiled class.
 
 ```ts
 import { getWorkflowStub } from "cffn";
@@ -189,7 +206,7 @@ The client keeps the runtime surface: `get`, `create`, both `createBatch` forms,
 
 ## Testing
 
-`@cloudflare/vitest-plugin` exposes `introspectWorkflowInstance` to drive a real instance.
+`@cloudflare/vitest-plugin` provides the `cloudflare:test` module, which exposes `introspectWorkflowInstance` to drive a real instance.
 
 ```ts
 import { env } from "cloudflare:workers";
@@ -220,11 +237,11 @@ it("completes", async () => {
 });
 ```
 
-Always dispose the introspector, either with `await using` (needs `lib: ["esnext.disposable"]`) or `await instance.dispose()`.
+Always dispose the introspector, either with `await using` (which needs `lib: ["esnext.disposable"]`) or with an explicit `await instance.dispose()`.
 
 ## Edge cases
 
-- **At least one step.** A valid Workflow executes at least one step. A `run` that only returns a value errors at runtime.
-- **Deterministic names.** Use `wf.runStep(...)` inside loops instead of interpolating timestamps or random values.
+- **At least one step.** A valid Workflow runs at least one step. A `run` that only returns a value errors at runtime.
+- **Deterministic names.** Inside loops, use `wf.runStep(...)` rather than interpolating timestamps or random values.
 - **`init` re-runs.** After hibernation or a restart it runs again, so keep it idempotent.
-- **Name pairing.** `exports.workflow({ name })` and `bindings.workflow({ name, ... })` must agree.
+- **Name pairing.** `exports.workflow({ name })` and `bindings.workflow({ name, ... })` must match.

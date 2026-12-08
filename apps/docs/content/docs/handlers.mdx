@@ -1,0 +1,229 @@
+---
+title: Worker handlers
+description: Type the Worker default export with handlers, for fetch, scheduled, queue, email, tail, and connect events.
+---
+
+`handlers` gives a plain object the shape of a Worker's default export. It keeps the native Cloudflare signature for every field, returns your object unchanged, and adds nothing at runtime.
+
+```ts title="src/index.ts"
+import { handlers } from "cffn";
+
+export default handlers({
+    async fetch(request, env) {
+        return Response.json({ url: request.url, greeting: env.GREETING });
+    },
+});
+```
+
+Use it when you want type checking from the generated `Cloudflare.Env` without writing `satisfies ExportedHandler` yourself. A plain object still works exactly the same way, so `handlers` is a convenience, not a requirement.
+
+## How it is typed
+
+```ts
+function handlers<Env = Cloudflare.Env, QueueMessage = unknown>(
+    definition: ExportedHandler<Env, QueueMessage>
+): ExportedHandler<Env, QueueMessage>;
+```
+
+Every handler keeps the native argument order `(event, env, ctx)`; the first argument is the request for `fetch`, the batch for `queue`, and so on. `Env` defaults to `Cloudflare.Env`, which is what the `cf` CLI generates from your bindings.
+
+`HandlersDefinition` is exported too, if you need to name the object type in a helper:
+
+```ts
+import { type HandlersDefinition, handlers } from "cffn";
+
+const definition: HandlersDefinition<MyEnv> = {
+    fetch: (_request, env) => new Response(env.GREETING),
+};
+
+export default handlers(definition);
+```
+
+You can choose a different environment type in two ways:
+
+- annotate an `env` parameter, for example `async fetch(_request, env: MyEnv)`;
+- pass the type argument, for example `handlers<MyEnv>({ ... })`.
+
+Annotating a parameter is usually the better choice: the inference runs from your actual bindings, and every handler is checked against the same type.
+
+```ts
+interface MyEnv {
+    readonly GREETING: string;
+    readonly ORDERS: Queue;
+}
+
+export default handlers({
+    fetch: (_request, env: MyEnv) => new Response(env.GREETING),
+    queue: async (batch, env) => {
+        for (const message of batch.messages) {
+            console.log(message.body, env.GREETING);
+        }
+    },
+});
+```
+
+Queue message types work the same way. Annotate the batch, `queue: (batch: MessageBatch<MyMessage>, ...)`, or set the second type argument: `handlers<MyEnv, MyMessage>({ ... })`.
+
+## Fields
+
+Each field is optional and matches the corresponding `ExportedHandler` member. If you leave a field out, the runtime does not receive it.
+
+| Field | Native signature | When it runs |
+| --- | --- | --- |
+| `fetch` | `(request, env, ctx) => Response \| Promise<Response>` | An HTTP request reaches the Worker. |
+| `scheduled` | `(controller, env, ctx) => void \| Promise<void>` | A Cron Trigger fires. |
+| `queue` | `(batch, env, ctx) => void \| Promise<void>` | A Queue delivers a batch of messages. |
+| `email` | `(message, env, ctx) => void \| Promise<void>` | Email Routing hands over an inbound message. |
+| `tail` | `(events, env, ctx) => void \| Promise<void>` | Another Worker emits logs you subscribed to as a tail consumer. |
+| `trace` | `(traces, env, ctx) => void \| Promise<void>` | A Worker emits the distributed traces you subscribed to. |
+| `tailStream` | `(event, env, ctx) => ...` | A streamed tail event arrives. |
+| `connect` | `(socket, env, ctx) => void \| Promise<void>` | An inbound TCP connection is delivered. |
+| `test` | `(controller, env, ctx) => void \| Promise<void>` | A test harness invokes the Worker. |
+
+The `ctx` in every handler is the standard `ExecutionContext`. Use `ctx.waitUntil(...)` for work that should finish after the response, and `ctx.passThroughOnException()` when an uncaught error should fall through to your origin instead of failing the request.
+
+## fetch
+
+The handler you will use most. Return a `Response`; the runtime sends it to the client.
+
+```ts
+export default handlers({
+    async fetch(request, env, ctx) {
+        const url = new URL(request.url);
+
+        if (url.pathname === "/health") {
+            return Response.json({ ok: true });
+        }
+
+        if (url.pathname === "/greeting") {
+            return new Response(env.GREETING);
+        }
+
+        ctx.waitUntil(env.ORDERS.send({ path: url.pathname }));
+
+        return new Response("not found", { status: 404 });
+    },
+});
+```
+
+`waitUntil` keeps the returned promise alive after the response is sent. Use it for logging, telemetry, cache writes, and other work the client should not wait for.
+
+## scheduled
+
+Cron Triggers call `scheduled`. The controller carries the scheduled time and the cron expression that fired.
+
+```ts
+export default handlers({
+    async scheduled(controller, env, ctx) {
+        ctx.waitUntil(env.JOB.run(controller.scheduledTime));
+
+        console.log("ran", controller.cron, "at", controller.scheduledTime);
+    },
+});
+```
+
+If the run should not be retried, call `controller.noRetry()`.
+
+## queue
+
+A Queue consumer receives messages in a batch. Acknowledge or retry each message yourself; `ackAll()` and `retryAll()` cover the whole batch.
+
+```ts
+interface OrderMessage {
+    readonly orderId: string;
+}
+
+export default handlers({
+    async queue(batch: MessageBatch<OrderMessage>, env) {
+        for (const message of batch.messages) {
+            try {
+                await env.DB.prepare("INSERT INTO orders (id) VALUES (?)")
+                    .bind(message.body.orderId)
+                    .run();
+
+                message.ack();
+            } catch {
+                message.retry({ delaySeconds: 30 });
+            }
+        }
+    },
+});
+```
+
+`batch.queue` names the queue and `batch.metadata.metrics` reports backlog counts and age. `message.attempts` tells you how many deliveries already failed.
+
+## email
+
+Email Routing forwards inbound mail to this handler. `message` is a `ForwardableEmailMessage`. Send a reply with `message.reply(...)`, forward to a verified address with `message.forward(...)`, or reject with `message.setReject(reason)`.
+
+```ts
+import { EmailMessage } from "cloudflare:email";
+
+export default handlers({
+    async email(message, env) {
+        if (message.to === "blocked@example.com") {
+            message.setReject("Address is not accepted");
+
+            return;
+        }
+
+        const reply = new EmailMessage(
+            "bot@example.com",
+            message.from,
+            "Thanks for your message."
+        );
+
+        await message.reply(reply);
+    },
+});
+```
+
+`EmailMessage` takes a sender, a recipient, and either a raw string or a `ReadableStream` of the message source. Wrap these calls in `try/catch` if you need to report delivery failures yourself.
+
+## tail and trace
+
+`tail` receives batched log and exception events from the Workers you list as tail consumers. `trace` receives distributed trace items instead. Both handlers get an array plus the usual `env` and `ctx`.
+
+```ts
+export default handlers({
+    tail(events) {
+        for (const event of events) {
+            console.log(event.outcome, event.logs.length);
+        }
+    },
+    trace(traces) {
+        console.log("traces", traces.length);
+    },
+});
+```
+
+`tailStream` is the streaming variant: it receives one event as it happens and can return a handler object that consumes the rest of the stream. Return `undefined` to skip a stream you do not want.
+
+## connect
+
+Inbound TCP arrives as a `Socket`. Echo the streams, or keep the returned promise pending while you handle the connection. The socket closes when that promise settles.
+
+```ts
+export default handlers({
+    async connect(socket, _env, _ctx) {
+        const { remoteAddress } = await socket.opened;
+
+        console.log("connection from", remoteAddress);
+
+        await socket.readable.pipeTo(socket.writable);
+    },
+});
+```
+
+Inbound TCP is in public beta. A service binding or a Spectrum application in front of the Worker is what delivers the connection, and a Worker without a `connect` field rejects forwarded connections.
+
+## test
+
+The `test` field exists for test harnesses that invoke a Worker directly. Most projects can ignore it; the Durable Object test harness in cffn covers object logic without it.
+
+## Edge cases
+
+- **Typed only.** `handlers` returns the same object. It does not wrap handlers, add middleware, or change argument order.
+- **Omitted stays omitted.** There is no default handler behind a missing field.
+- **One environment type.** All handlers share the single `Env` argument. Annotating two handlers with different `env` types is a type error, which is what you want.
+- **No `Cloudflare.Env` without generated types.** If you do not run `cf workers types`, or do not include `.cloudflare/types` in `tsconfig.json`, `Cloudflare.Env` has no bindings. Annotate your own `Env` in that case.

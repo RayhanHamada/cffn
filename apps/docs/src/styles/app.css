@@ -2,6 +2,51 @@
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 
+/* Orange theme: warm overrides of the neutral fumadocs palette. */
+:root {
+    --color-fd-background: hsl(32, 45%, 98%);
+    --color-fd-foreground: hsl(20, 35%, 12%);
+    --color-fd-muted: hsl(30, 35%, 94%);
+    --color-fd-muted-foreground: hsl(22, 20%, 38%);
+    --color-fd-popover: hsl(32, 50%, 99%);
+    --color-fd-popover-foreground: hsl(20, 35%, 12%);
+    --color-fd-card: hsl(32, 45%, 96.5%);
+    --color-fd-card-foreground: hsl(20, 35%, 12%);
+    --color-fd-border: hsla(24, 55%, 52%, 0.25);
+    --color-fd-primary: hsl(17, 88%, 40%);
+    --color-fd-primary-foreground: hsl(32, 60%, 99%);
+    --color-fd-secondary: hsl(28, 50%, 92%);
+    --color-fd-secondary-foreground: hsl(18, 55%, 20%);
+    --color-fd-accent: hsla(24, 95%, 58%, 0.18);
+    --color-fd-accent-foreground: hsl(17, 80%, 28%);
+    --color-fd-ring: hsl(20, 90%, 50%);
+}
+
+.dark {
+    --color-fd-background: hsl(20, 25%, 7%);
+    --color-fd-foreground: hsl(30, 30%, 93%);
+    --color-fd-muted: hsl(20, 18%, 13%);
+    --color-fd-muted-foreground: hsla(28, 22%, 72%, 0.85);
+    --color-fd-popover: hsl(20, 22%, 10%);
+    --color-fd-popover-foreground: hsl(30, 30%, 90%);
+    --color-fd-card: hsl(20, 20%, 9%);
+    --color-fd-card-foreground: hsl(30, 30%, 93%);
+    --color-fd-border: hsla(24, 50%, 55%, 0.2);
+    --color-fd-primary: hsl(24, 95%, 60%);
+    --color-fd-primary-foreground: hsl(20, 40%, 8%);
+    --color-fd-secondary: hsl(20, 20%, 14%);
+    --color-fd-secondary-foreground: hsl(30, 30%, 93%);
+    --color-fd-accent: hsla(24, 90%, 55%, 0.16);
+    --color-fd-accent-foreground: hsl(28, 90%, 78%);
+    --color-fd-ring: hsl(24, 95%, 60%);
+}
+
+.dark #nd-sidebar {
+    --color-fd-muted: hsl(20, 18%, 14%);
+    --color-fd-secondary: hsl(20, 20%, 16%);
+    --color-fd-muted-foreground: hsla(28, 22%, 72%, 0.85);
+}
+
 html {
     scrollbar-gutter: stable;
 }
