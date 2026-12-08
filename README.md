@@ -109,7 +109,14 @@ Publishing uses [Changesets](https://changesets.dev). `packages/cffn` is the onl
 
 Publishing authenticates in one of two ways:
 
-- **Trusted publishing (recommended).** On npmjs.com → `cffn` → Settings → Trusted publishing, add a GitHub Actions publisher for repository `RayhanHamada/cffn`, workflow `release.yml`, with **`npm publish` allowed** (not just stage). No secret is needed: npm exchanges the workflow's OIDC token for a short-lived credential and attaches provenance automatically. Trust can only be registered once the package exists, so the first version must be published another way.
+- **Trusted publishing (recommended).** On npmjs.com → `cffn` → Settings → Trusted publishing, add a GitHub Actions publisher for repository `RayhanHamada/cffn`, workflow `release.yml`, with **`npm publish` allowed** (not just stage). No secret is needed: npm exchanges the workflow's OIDC token for a short-lived credential and attaches provenance automatically. Trust can only be registered once the package exists, so the first version needs a one-off interactive publish:
+
+    ```bash
+    cd packages/cffn
+    NPM_CONFIG_FORCE=true npm publish --access public --tag latest
+    ```
+
+    `NPM_CONFIG_FORCE` is required for the reason described at the end of this section. `bun publish --access public --tag latest` also works and needs no override, but it does not build `dist` first, so run `vp run cffn#build` beforehand. Answer the 2FA prompt npm prints (or run `npm login` first).
 - **`NPM_TOKEN`.** Any other token is rejected with `EOTP`/`E401` unless it was created with **Bypass 2FA** enabled (GitHub Actions has no way to answer a one-time password). This path is deprecated: npm removes direct publishing with bypass-2FA tokens in January 2027.
 
 When neither is configured, the workflow still opens Version Packages PRs, and merging one neither publishes nor fails — the release resumes once authentication is available.
