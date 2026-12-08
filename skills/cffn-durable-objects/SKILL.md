@@ -1,16 +1,16 @@
 ---
 name: cffn-durable-objects
-description: Define and call Cloudflare Durable Objects with cffn's defineDurableObject and getDoStub. Use when writing a Durable Object definition, exposing RPC methods, managing `vars` versus `doCtx.storage`, adding init/alarm/fetch/WebSocket lifecycle handlers, typing an `Env`, or resolving a typed stub from a binding.
+description: Define and call Cloudflare Durable Objects with cffn's defineDurableObject and getDoStub. Use when writing a Durable Object definition, exposing RPC methods, managing `vars` versus `ctx.storage`, adding init/alarm/fetch/WebSocket lifecycle handlers, typing an `Env`, or resolving a typed stub from a binding.
 license: MIT
 compatibility: Requires the cffn package and a Workers project with `cloudflare:workers` types; compatibility date 2024-04-03 or later for RPC.
 metadata:
   author: RayhanHamada
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # cffn Durable Objects
 
-`defineDurableObject` compiles a plain definition into a real `DurableObject<Env>` subclass. Handlers receive a `doCtx` first argument; callers never pass it. `getDoStub` exposes each method on the client with `doCtx` removed and the result awaited.
+`defineDurableObject` compiles a plain definition into a real `DurableObject<Env>` subclass. Handlers receive a `ctx` first argument; callers never pass it. `getDoStub` exposes each method on the client with `ctx` removed and the result awaited.
 
 ## Definition shape
 
@@ -19,23 +19,25 @@ import { defineDurableObject } from "cffn";
 
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
-    init: async (doCtx) => {
-        doCtx.vars.hits = (await doCtx.storage.get<number>("hits")) ?? 0;
+    init: async (ctx) => {
+        ctx.vars.hits = (await ctx.storage.get<number>("hits")) ?? 0;
     },
     methods: {
-        async increment(doCtx, by: number) {
-            doCtx.vars.hits += by;
-            await doCtx.storage.put("hits", doCtx.vars.hits);
-            return doCtx.vars.hits;
+        async increment(ctx, by: number) {
+            ctx.vars.hits += by;
+            await ctx.storage.put("hits", ctx.vars.hits);
+            return ctx.vars.hits;
         },
-        state: (doCtx) => ({ hits: doCtx.vars.hits, id: doCtx.id.toString() }),
+        state: (ctx) => ({ hits: ctx.vars.hits, id: ctx.id.toString() }),
     },
 });
 ```
 
-Fields: `methods` every handler is `(doCtx, ...args) => Result | Promise<Result>`; `vars` per-instance state; `init`/`setup` run inside `ctx.blockConcurrencyWhile` (`init` wins); `alarm`, `fetch`, `connect`, and `websocket: { message, close, error }` for lifecycle events. Export the class value itself — `export { Counter }` — because wrappers live on the prototype.
+Fields: `methods` every handler is `(ctx, ...args) => Result | Promise<Result>`; `vars` per-instance state; `init`/`setup` run inside `DurableObjectState.blockConcurrencyWhile` (`init` wins); `alarm`, `fetch`, `connect`, and `websocket: { message, close, error }` for lifecycle events. Export the class value itself — `export { Counter }` — because wrappers live on the prototype.
 
-## `doCtx`
+## `ctx` is a `DoContext`
+
+Every handler receives `ctx`: the current Durable Object's context. It is **not** the Workers `ExecutionContext` a Worker entrypoint receives. The raw Cloudflare state sits at `ctx.ctx`.
 
 ```ts
 interface DoContext<Env, Vars> {
@@ -47,16 +49,37 @@ interface DoContext<Env, Vars> {
 }
 ```
 
+So hibernation is `ctx.ctx.acceptWebSocket(server)`, and the transactional storage handle is `ctx.storage`. Declaration files that already say `ctx.blockConcurrencyWhile(...)` are wrong: that method is on `DurableObjectState`, reached as `ctx.ctx.blockConcurrencyWhile(...)`.
+
 ## `vars` versus `storage`
 
-`vars` is per active instance. It is cloned from a plain value (via `structuredClone`) or built by a factory `(ctx, env) => Vars` on every construction, and it is lost on eviction and hibernation. `doCtx.storage` is durable.
+`vars` is per active instance. It is cloned from a plain value (via `structuredClone`) or built by a factory `(state, env) => Vars` on every construction, and it is lost on eviction and hibernation. `ctx.storage` is durable.
 
 - Plain value: must be structured-cloneable. A value that is not fails at definition time with a message pointing at the factory form.
-- Factory: use it for functions, `WeakMap`, class instances, or state that depends on `env`. Annotate the `env` parameter and the return type so `Env`/`Vars` are inferred everywhere.
+- Factory: the first parameter is the `DurableObjectState` (called `state`, not `ctx`, to avoid colliding with the handler argument). Use it for functions, `WeakMap`, class instances, or state that depends on `env`. Annotate the `env` parameter and the return type so `Env`/`Vars` are inferred everywhere.
 - A bare function is always read as a factory. To store a function inside `vars`, return it from a factory: `vars: () => ({ log: ... })`.
 - `init` runs on every construction, including wake-ups, so keep it short and idempotent. Never await an event that needs the same object inside `init` — construction deadlocks.
 
-Environment typing: `Env` defaults to `Cloudflare.Env` (what `cf workers types` generates). For a hand-written environment, annotate one context — `init: (doCtx: DoContext<MyEnv, MyVars>) => ...` — or annotate both the `env` parameter and the return type of a `vars` factory. Passing only `<MyEnv>` as a type argument degrades `vars` to `undefined`; do not do it.
+```ts
+interface SessionVars {
+    id: string;
+    greeting: string;
+    cache: WeakMap<object, string>;
+}
+
+const Session = defineDurableObject({
+    vars: (state, env: { readonly GREETING: string }): SessionVars => ({
+        id: state.id.toString(),
+        greeting: env.GREETING,
+        cache: new WeakMap<object, string>(),
+    }),
+    methods: {
+        greeting: (ctx) => ctx.vars.greeting,
+    },
+});
+```
+
+Environment typing: `Env` defaults to `Cloudflare.Env` (what `cf workers types` generates). For a hand-written environment, annotate one handler context — `init: (ctx: DoContext<MyEnv, MyVars>) => ...` — or annotate both the `env` parameter and the return type of a `vars` factory. Passing only `<MyEnv>` as a type argument degrades `vars` to `undefined`; do not do it.
 
 ## RPC rules
 
@@ -80,28 +103,28 @@ Target forms: `string` → `idFromName`; `DurableObjectId` → used as-is; `{ ne
 
 ## Lifecycle handlers
 
-Alarm runs only after `doCtx.storage.setAlarm(...)`; it must tolerate retries and may receive `undefined` info on old compatibility dates.
+Alarm runs only after `ctx.storage.setAlarm(...)`; it must tolerate retries and may receive `undefined` info on old compatibility dates.
 
 ```ts
-alarm: async (doCtx, info) => {
-    await doCtx.storage.put("lastAlarmAt", info?.scheduledTime ?? Date.now());
+alarm: async (ctx, info) => {
+    await ctx.storage.put("lastAlarmAt", info?.scheduledTime ?? Date.now());
 },
 ```
 
 `fetch` receives the calls made through `stub.fetch(...)`. For hibernatable sockets, accept on the state and store per-socket state in attachments or storage, since `vars` does not survive hibernation:
 
 ```ts
-fetch: (doCtx, request) => {
+fetch: (ctx, request) => {
     if (request.headers.get("Upgrade") !== "websocket") {
         return Response.json({ url: request.url });
     }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    doCtx.ctx.acceptWebSocket(server);
+    ctx.ctx.acceptWebSocket(server);
     return new Response(null, { status: 101, webSocket: client });
 },
 websocket: {
-    message: (_doCtx, ws, message) => {
+    message: (ctx, ws, message) => {
         ws.send(`echo:${String(message)}`);
     },
 },

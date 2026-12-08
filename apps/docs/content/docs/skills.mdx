@@ -26,7 +26,7 @@ Project installs are recorded in `skills-lock.json`; `npx skills install` restor
 
 | Skill | What the agent learns |
 | --- | --- |
-| `cffn-durable-objects` | `defineDurableObject`, `doCtx`, `vars` versus `doCtx.storage`, reserved method names, `init`/`alarm`/`fetch`/`websocket`, `getDoStub`, and the `cf` binding wiring. |
+| `cffn-durable-objects` | `defineDurableObject`, the `DoContext` handlers receive as `ctx`, `vars` versus `ctx.storage`, reserved method names, `init`/`alarm`/`fetch`/`websocket`, `getDoStub`, and the `cf` binding wiring. |
 | `cffn-workflows` | `defineWorkflow` in both call forms, steps with retries/timeouts/rollback, replay rules, lifecycle hooks, and `getWorkflowStub` output typing. |
 | `cffn-worker-handlers` | The `handlers` helper, `Env` and queue message typing, and each supported event field. |
 | `cffn-testing` | `createTestDoCtx`, the `cloudflare:workers` shim for plain Node, workerd tests with `@cloudflare/vitest-plugin`, and `introspectWorkflowInstance`. |
@@ -68,6 +68,6 @@ npx skills add https://<deployed-docs-origin>
 
 <Callout title="Keep the prose in one place">
     The skills and the guides cover the same API. When a behavior changes, edit
-    the skill that owns it; the guides link out rather than restate the same
-    rules twice.
+    the files in `skills/`; both this page's index and the guides are built from
+    the repository, so a rename cannot leave the published skills behind.
 </Callout>

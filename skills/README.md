@@ -8,7 +8,7 @@ This directory is a standard discovery location: the `skills` CLI finds every `S
 
 | Skill | Use it for |
 | --- | --- |
-| [`cffn-durable-objects`](cffn-durable-objects/SKILL.md) | `defineDurableObject`, RPC methods, `vars` versus `storage`, lifecycle handlers, typed stubs. |
+| [`cffn-durable-objects`](cffn-durable-objects/SKILL.md) | `defineDurableObject`, the `DoContext` handlers receive as `ctx`, RPC methods, `vars` versus `ctx.storage`, lifecycle handlers, typed stubs. |
 | [`cffn-workflows`](cffn-workflows/SKILL.md) | `defineWorkflow`, steps with retries/timeouts/rollback, replay rules, typed clients. |
 | [`cffn-worker-handlers`](cffn-worker-handlers/SKILL.md) | Typing the Worker default export with `handlers`, including `Env` and queue message types. |
 | [`cffn-testing`](cffn-testing/SKILL.md) | `createTestDoCtx` unit tests, workerd tests with `@cloudflare/vitest-plugin`, workflow introspection. |

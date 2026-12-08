@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires the cffn package; real-runtime tests need @cloudflare/vitest-plugin and a Workers project.
 metadata:
   author: RayhanHamada
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # cffn testing
@@ -27,6 +27,7 @@ it("increments in vars", async () => {
 
     await expect(test.call("increment", 2)).resolves.toBe(2);
     expect(test.vars.hits).toBe(2);
+    expect(test.ctx.vars).toBe(test.vars);
 
     await test.alarm({ isRetry: false, retryCount: 0, scheduledTime: 123 });
 
@@ -37,7 +38,8 @@ it("increments in vars", async () => {
 
 The harness accepts the definition object or the class returned by `defineDurableObject`. It exposes:
 
-- `doCtx`, `ctx`, `env`, `vars` — the mock context and state.
+- `ctx` — the `DoContext` handed to handlers; the mock `DurableObjectState` is `ctx.ctx`.
+- `env`, `vars` — the resolved bindings and the definition's state.
 - `ready` — resolves after `init`/`setup`; rejects if they throw.
 - `call(name, ...args)` — typed from the definition's method arguments and awaited result.
 - `alarm(info?)`, `fetch(request)`, `connect(socket)`.

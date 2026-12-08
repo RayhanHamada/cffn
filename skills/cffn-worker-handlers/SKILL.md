@@ -5,12 +5,14 @@ license: MIT
 compatibility: Requires the cffn package and a Workers project with `cloudflare:workers` types.
 metadata:
   author: RayhanHamada
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # cffn Worker handlers
 
 `handlers` types a plain object as the Worker's `ExportedHandler` default export. Every field keeps the native Cloudflare signature `(event, env, ctx)`. It returns the object unchanged and adds nothing at runtime, so a plain object still works; `handlers` only buys type checking against the generated `Cloudflare.Env`.
+
+The `ctx` here is the Workers `ExecutionContext` — `waitUntil`, `passThroughOnException`, `props`, `exports`. That is a different `ctx` from the `DoContext` a cffn Durable Object handler receives (`vars`, `id`, `storage`).
 
 ```ts
 import { handlers } from "cffn";

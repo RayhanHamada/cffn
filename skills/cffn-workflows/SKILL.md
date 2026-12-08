@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires the cffn package and a Workers project with `cloudflare:workers` types.
 metadata:
   author: RayhanHamada
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # cffn Workflows
@@ -88,6 +88,8 @@ interface WorkflowContext<Env, Params> {
 ```
 
 Step handlers get these fields plus the native `step`, `attempt`, and `config`. `run`, `onStart`, `onComplete`, and `onError` also get `steps` and `runStep`.
+
+Unlike a Durable Object definition's handlers, where `ctx` is a `DoContext`, a Workflow handler's `ctx` is the standard Workers `ExecutionContext`.
 
 ## Lifecycle
 
