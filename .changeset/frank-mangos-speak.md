@@ -1,6 +1,0 @@
----
-cffn: minor
-
----
-
-initial release
