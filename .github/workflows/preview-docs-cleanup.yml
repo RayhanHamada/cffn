@@ -79,7 +79,7 @@ jobs:
                   if ! output="$(
                     vp exec --filter docs --fail-if-no-match -- cf previews delete "$PREVIEW_NAME" --worker cffn --force 2>&1
                   )"; then
-                    if printf '%s' "$output" | grep -qE "404 Not Found|\[10025\]"; then
+                    if grep -qE "404 Not Found|\[10025\]" <<< "$output"; then
                       echo "Preview $PREVIEW_NAME was already deleted."
                       exit 0
                     fi
