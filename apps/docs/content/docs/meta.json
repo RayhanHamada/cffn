@@ -1,4 +1,10 @@
 {
     "title": "Documentation",
-    "pages": ["index", "getting-started", "durable-objects", "workflows"]
+    "pages": [
+        "index",
+        "getting-started",
+        "handlers",
+        "durable-objects",
+        "workflows"
+    ]
 }
