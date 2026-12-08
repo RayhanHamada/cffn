@@ -36,4 +36,13 @@ Each skill follows the [Agent Skills specification](https://agentskills.io/speci
 - The `description` states what the skill covers and the tasks that should trigger it.
 - `SKILL.md` stays under 500 lines; examples are inline because the library surface is small.
 
-`bun run check:skills` (or `vp run check:skills`) validates frontmatter, name rules, sizes, and relative links before CI accepts a change.
+## Validate
+
+`bun run check:skills` runs [`skill-check`](https://github.com/thedaviddias/skill-check) over this folder with `--strict`, so warnings fail too. It enforces the spec rules this repo depends on: frontmatter fields and order, `name` slug and folder match, description length and "Use when" phrasing, body line/token budget, trailing newline, and resolvable local links.
+
+```bash
+bun run check:skills                  # CI gate
+bunx skill-check check skills --fix   # apply safe fixes
+```
+
+`npx skills-ref validate skills/<name>` (the reference implementation from [agentskills/agentskills](https://github.com/agentskills/agentskills)) is a second opinion when debugging a rejection.

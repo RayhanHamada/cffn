@@ -83,7 +83,7 @@ bun run ready  # build, check, skills, test: the same gate CI runs
 | --- | --- |
 | `bun run build` | Build every workspace package, including the Worker types `vp check` reads. |
 | `bun run check` | Format, lint, and type-check. |
-| `bun run check:skills` | Validate `skills/` frontmatter, naming, sizes, and links. |
+| `bun run check:skills` | Lint `skills/` with [`skill-check`](https://github.com/thedaviddias/skill-check) (`--strict`). |
 | `bun run test` | Test every workspace. |
 | `bun run dev` | Run the playground with `cf dev`. |
 

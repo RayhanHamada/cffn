@@ -12,7 +12,7 @@
     "scripts": {
         "build": "vp run -r build",
         "check": "vp check",
-        "check:skills": "vpx scripts/validate-skills.ts",
+        "check:skills": "skill-check check skills --no-security-scan --strict",
         "test": "vp run -r test",
         "ready": "vp run -r --no-cache build && vp check && vp run check:skills && vp run -r --no-cache test",
         "dev": "vp run playground#dev",
@@ -21,6 +21,7 @@
     "devDependencies": {
         "@interfere/landmines": "^0.1.1",
         "@shadcn/lint": "^0.2.5",
+        "skill-check": "^1.2.0",
         "ultracite": "8.3.2",
         "vite": "catalog:",
         "vite-plus": "catalog:"
