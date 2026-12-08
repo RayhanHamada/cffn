@@ -37,4 +37,7 @@ jobs:
                     echo "CLOUDFLARE_API_TOKEN is not set; skipping deploy."
                     exit 0
                   fi
-                  vp run docs#deploy
+                  # `vp run` executes tasks in a clean environment, so the
+                  # Cloudflare credentials would not reach `cf`. `vp exec`
+                  # passes the step environment through.
+                  vp exec --filter docs --fail-if-no-match -- cf deploy
