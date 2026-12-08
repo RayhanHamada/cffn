@@ -49,7 +49,7 @@ curl "http://localhost:5173/workflow/demo"
 
 ## What to copy
 
-`src/counter.ts` is the `cffn` pattern: one plain object, handlers receive `doCtx`, and the exported class is a real `DurableObject<Env>` subclass. `src/bare.ts` is the equivalent without the library; diff the two to see what `cffn` removes.
+`src/counter.ts` is the `cffn` pattern: one plain object, handlers receive `ctx`, and the exported class is a real `DurableObject<Env>` subclass. `src/bare.ts` is the equivalent without the library; diff the two to see what `cffn` removes.
 
 `src/index.ts` shows both Durable Object client sides: `getDoStub(Counter, env.COUNTER, name)` for `cffn`, and `ctx.exports.BareCounter.getByName(name)` for the bare class, whose RPC methods are typed straight from the class declaration.
 

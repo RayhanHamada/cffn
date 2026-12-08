@@ -22,86 +22,86 @@ const initialVars: CounterVars = {
 export const Counter = defineDurableObject({
     vars: initialVars,
 
-    init: async (doCtx) => {
-        doCtx.vars.calls.push("init");
+    init: async (ctx) => {
+        ctx.vars.calls.push("init");
 
-        const stored = await doCtx.storage.get<number>("total");
+        const stored = await ctx.storage.get<number>("total");
 
         if (stored !== undefined) {
-            doCtx.vars.total = stored;
+            ctx.vars.total = stored;
         }
     },
 
     methods: {
-        async increment(doCtx, by: number) {
-            doCtx.vars.hits += by;
+        async increment(ctx, by: number) {
+            ctx.vars.hits += by;
 
-            const total = doCtx.vars.total + by;
+            const total = ctx.vars.total + by;
 
-            doCtx.vars.total = total;
-            doCtx.vars.calls.push(`increment:${by}`);
-            await doCtx.storage.put("total", total);
+            ctx.vars.total = total;
+            ctx.vars.calls.push(`increment:${by}`);
+            await ctx.storage.put("total", total);
 
-            return { hits: doCtx.vars.hits, total };
+            return { hits: ctx.vars.hits, total };
         },
 
-        async reset(doCtx) {
-            doCtx.vars.hits = 0;
-            doCtx.vars.total = 0;
-            doCtx.vars.calls.push("reset");
-            await doCtx.storage.delete("total");
+        async reset(ctx) {
+            ctx.vars.hits = 0;
+            ctx.vars.total = 0;
+            ctx.vars.calls.push("reset");
+            await ctx.storage.delete("total");
         },
 
-        state(doCtx) {
+        state(ctx) {
             return {
-                id: doCtx.id.toString(),
-                hits: doCtx.vars.hits,
-                total: doCtx.vars.total,
-                lastAlarmAt: doCtx.vars.lastAlarmAt,
-                calls: doCtx.vars.calls,
+                id: ctx.id.toString(),
+                hits: ctx.vars.hits,
+                total: ctx.vars.total,
+                lastAlarmAt: ctx.vars.lastAlarmAt,
+                calls: ctx.vars.calls,
             };
         },
 
-        async scheduleReset(doCtx, delayMs: number) {
+        async scheduleReset(ctx, delayMs: number) {
             const scheduledAt = Date.now() + Math.max(0, delayMs);
 
-            await doCtx.storage.setAlarm(scheduledAt);
+            await ctx.storage.setAlarm(scheduledAt);
 
             return { scheduledAt };
         },
     },
 
-    alarm: async (doCtx) => {
-        doCtx.vars.hits = 0;
-        doCtx.vars.lastAlarmAt = Date.now();
-        doCtx.vars.calls.push("alarm");
-        await doCtx.storage.put("lastAlarmAt", doCtx.vars.lastAlarmAt);
+    alarm: async (ctx) => {
+        ctx.vars.hits = 0;
+        ctx.vars.lastAlarmAt = Date.now();
+        ctx.vars.calls.push("alarm");
+        await ctx.storage.put("lastAlarmAt", ctx.vars.lastAlarmAt);
     },
 
-    fetch: (doCtx, request) => {
+    fetch: (ctx, request) => {
         if (request.headers.get("Upgrade") === "websocket") {
             const pair = new WebSocketPair();
             const [client, server] = Object.values(pair);
 
-            doCtx.ctx.acceptWebSocket(server);
+            ctx.ctx.acceptWebSocket(server);
 
             return new Response(null, { status: 101, webSocket: client });
         }
 
         return Response.json({
-            id: doCtx.id.toString(),
+            id: ctx.id.toString(),
             url: request.url,
-            hits: doCtx.vars.hits,
+            hits: ctx.vars.hits,
         });
     },
 
     websocket: {
-        message: (doCtx, ws, message) => {
-            doCtx.vars.hits += 1;
+        message: (ctx, ws, message) => {
+            ctx.vars.hits += 1;
             ws.send(
                 JSON.stringify({
                     type: "count",
-                    hits: doCtx.vars.hits,
+                    hits: ctx.vars.hits,
                     received:
                         message instanceof ArrayBuffer
                             ? new TextDecoder().decode(message)

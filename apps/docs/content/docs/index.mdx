@@ -45,16 +45,16 @@ import { defineDurableObject } from "cffn";
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
     methods: {
-        increment(doCtx, by: number) {
-            doCtx.vars.hits += by;
+        increment(ctx, by: number) {
+            ctx.vars.hits += by;
 
-            return doCtx.vars.hits;
+            return ctx.vars.hits;
         },
     },
 });
 ```
 
-Export it from a Worker, then call it through a typed stub. The stub strips `doCtx`, so callers only see the arguments you declared.
+Export it from a Worker, then call it through a typed stub. The stub strips the definition's `ctx`, so callers only see the arguments you declared.
 
 ```ts title="src/index.ts"
 import { getDoStub, handlers } from "cffn";
@@ -82,7 +82,7 @@ export default handlers({
 | Compiles to | `DurableObject<Env>` subclass | `WorkflowEntrypoint<Env, Params>` subclass |
 | Typed client | `getDoStub(Counter, env.COUNTER, name)` | `getWorkflowStub(Workflow, env.WORKFLOW)` |
 | Local tests | `createTestDoCtx(Counter, { env })` | `introspectWorkflowInstance` from `cloudflare:test` |
-| State | `vars` + `doCtx.storage` | `wf.params` + step results |
+| State | `vars` + `ctx.storage` | `wf.params` + step results |
 | Hooks | `init`, `alarm`, `fetch`, `websocket` | `init`, `onStart`, `onComplete`, `onError` |
 
 `handlers` covers the third surface: the Worker's own `fetch`, `scheduled`, `queue`, `email`, `tail`, and `connect` entrypoints. It is a typed wrapper with no runtime behaviour of its own.

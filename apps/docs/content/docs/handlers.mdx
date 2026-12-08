@@ -80,7 +80,7 @@ Each field is optional and matches the corresponding `ExportedHandler` member. I
 | `connect` | `(socket, env, ctx) => void \| Promise<void>` | An inbound TCP connection is delivered. |
 | `test` | `(controller, env, ctx) => void \| Promise<void>` | A test harness invokes the Worker. |
 
-The `ctx` in every handler is the standard `ExecutionContext`. Use `ctx.waitUntil(...)` for work that should finish after the response, and `ctx.passThroughOnException()` when an uncaught error should fall through to your origin instead of failing the request.
+The `ctx` in every Worker handler is the standard `ExecutionContext` — unlike the `ctx` a Durable Object definition's handlers receive, which is a `DoContext` with `vars`, `id`, and `storage`. Use `ctx.waitUntil(...)` for work that should finish after the response, and `ctx.passThroughOnException()` when an uncaught error should fall through to your origin instead of failing the request.
 
 ## fetch
 

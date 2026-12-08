@@ -45,6 +45,8 @@ The curried form, `defineWorkflow<Env, Params>()(...)`, pins `Env` and the paylo
 
 ## Context
 
+Unlike a Durable Object definition's handlers, a Workflow handler's `ctx` is the standard `ExecutionContext`. The other fields carry the Workflow identity and payload.
+
 ```ts
 interface WorkflowContext<Env, Params> {
     readonly ctx: ExecutionContext;

@@ -21,9 +21,9 @@ const HERO_CODE = `import { defineDurableObject, getDoStub } from "cffn";
 export const Counter = defineDurableObject({
   vars: { hits: 0 },
   methods: {
-    increment(doCtx, by: number) {
-      doCtx.vars.hits += by;
-      return doCtx.vars.hits;
+    increment(ctx, by: number) {
+      ctx.vars.hits += by;
+      return ctx.vars.hits;
     },
   },
 });
@@ -53,16 +53,16 @@ const CLASS_CODE = `export class Counter extends DurableObject<Env> {
 const DURABLE_OBJECT_CODE = `export const Counter = defineDurableObject({
   vars: { hits: 0 },
 
-  init: async (doCtx) => {
-    const stored = await doCtx.storage.get<number>("hits");
-    doCtx.vars.hits = stored ?? 0;
+  init: async (ctx) => {
+    const stored = await ctx.storage.get<number>("hits");
+    ctx.vars.hits = stored ?? 0;
   },
 
   methods: {
-    async increment(doCtx, by: number) {
-      doCtx.vars.hits += by;
-      await doCtx.storage.put("hits", doCtx.vars.hits);
-      return doCtx.vars.hits;
+    async increment(ctx, by: number) {
+      ctx.vars.hits += by;
+      await ctx.storage.put("hits", ctx.vars.hits);
+      return ctx.vars.hits;
     }
   },
 });`;
@@ -110,7 +110,7 @@ const FEATURES = [
     {
         icon: Braces,
         title: "Typed RPC by construction",
-        body: "Methods are declared once. The compiled class exposes them, and getDoStub removes doCtx while turning every result into Promise<Awaited<Result>>.",
+        body: "Methods are declared once. The compiled class exposes them, and getDoStub removes the definition's ctx while turning every result into Promise<Awaited<Result>>.",
     },
     {
         icon: Layers,
@@ -334,7 +334,7 @@ const Showcase = () => (
                 </p>
                 <ul className="mt-5 space-y-2.5 text-sm">
                     {[
-                        "vars are structured-cloned per instance or built by a (ctx, env) factory",
+                        "vars are structured-cloned per instance or built by a (state, env) factory",
                         "init runs inside blockConcurrencyWhile, before any event",
                         "Reserved lifecycle names are rejected at definition time",
                         "cloudflare:workers stays external in the bundle",
@@ -414,7 +414,7 @@ const StubShowcase = () => (
                 <p className="text-fd-muted-foreground mt-3">
                     getDoStub resolves the target and returns the namespace
                     stub; getWorkflowStub returns the binding itself. Both read
-                    the compiled class, strip doCtx, and carry results through
+                    the compiled class, strip ctx, and carry results through
                     Awaited — no proxy, no lost identity.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">

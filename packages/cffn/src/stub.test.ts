@@ -8,13 +8,13 @@ import { getDoStub } from "./stub.ts";
 const Counter = defineDurableObject({
     vars: () => ({ hits: 0 }),
     methods: {
-        increment(doCtx, by: number) {
-            doCtx.vars.hits += by;
+        increment(ctx, by: number) {
+            ctx.vars.hits += by;
 
-            return doCtx.vars.hits;
+            return ctx.vars.hits;
         },
-        greeting(doCtx) {
-            return doCtx.env.GREETING;
+        greeting(ctx) {
+            return ctx.env.GREETING;
         },
         profile() {
             return { id: "counter" };
