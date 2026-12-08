@@ -17,13 +17,13 @@ This directory is a standard discovery location: the `skills` CLI finds every `S
 
 ```bash
 # every skill in this repo
-npx skills add RayhanHamada/cffn
+npx skills@latest add rayhanhamada/cffn
 
 # one skill, one agent
-npx skills add RayhanHamada/cffn --skill cffn-durable-objects -a claude-code
+npx skills@latest add rayhanhamada/cffn --skill cffn-durable-objects -a claude-code
 
 # global, no prompts
-npx skills add RayhanHamada/cffn --skill '*' -g -y
+npx skills@latest add rayhanhamada/cffn --skill '*' -g -y
 ```
 
 Project installs are recorded in `skills-lock.json`; restore them on another machine with `npx skills install`.

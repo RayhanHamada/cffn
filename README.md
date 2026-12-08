@@ -71,7 +71,7 @@ Full API: [`packages/cffn/README.md`](packages/cffn/README.md). Runnable Worker:
 [`skills/`](skills/README.md) ships four agent skills in the [agentskills.io](https://agentskills.io/specification) format, discoverable by the [skills.sh](https://skills.sh) CLI: `cffn-durable-objects`, `cffn-workflows`, `cffn-worker-handlers`, and `cffn-testing`.
 
 ```bash
-npx skills add RayhanHamada/cffn
+npx skills@latest add rayhanhamada/cffn
 ```
 
 ## Development
