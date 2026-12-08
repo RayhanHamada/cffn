@@ -1,5 +1,5 @@
-import type { WorkflowStubInstance } from "cffn";
-import { getWorkflowStub } from "cffn";
+import type { WorkflowStubInstance } from "@cffn/cffn";
+import { getWorkflowStub } from "@cffn/cffn";
 import { introspectWorkflowInstance } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";

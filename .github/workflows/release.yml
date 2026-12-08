@@ -1,0 +1,69 @@
+name: Release
+
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+# A cancelled publish can leave npm and git out of sync. Never cancel.
+concurrency:
+    group: release-${{ github.ref }}
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+
+jobs:
+    release:
+        name: Version PR / publish
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        permissions:
+            contents: write # push the version commit and release tags
+            pull-requests: write # open/update the Version Packages PR
+            # Lets npm exchange a GitHub OIDC token for a short-lived publish
+            # credential once a trusted publisher is configured for release.yml.
+            # Without one, npm falls back to NPM_TOKEN.
+            id-token: write
+        env:
+            # Mirrored into `env` because secrets cannot be used in `if:` or `with:` expressions.
+            NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  # Changesets maps each changeset to the commit that added it.
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - uses: voidzero-dev/setup-vp@v1.22.0
+              with:
+                  node-version: "24"
+                  cache: true
+
+            # Only written when publishing is possible, so token-less runs never
+            # leave a registry auth entry behind for `vp install` to pick up.
+            - name: Configure npm auth
+              if: env.NPM_TOKEN != ''
+              run: |
+                  # npm expands ${NPM_TOKEN} itself, from the job environment.
+                  npmrc="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+                  # shellcheck disable=SC2016
+                  printf '%s\n' '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > "$npmrc"
+
+            # One step covers both states: with changesets it opens/updates the
+            # Version Packages PR; without changesets it publishes. When NPM_TOKEN
+            # is unset the expression yields an empty publish-script, so the action
+            # can only version and never touches npm.
+            #
+            # `NPM_CONFIG_FORCE` is required because `changeset publish` shells out to
+            # `npm info` and `npm publish`, and npm refuses to run at all here: the root
+            # `devEngines.packageManager` pins bun, which npm cannot satisfy (EBADDEVENGINES).
+            # npm's own republish guards are redundant on this path: Changesets queries the
+            # registry first and passes an explicit `--tag`.
+            - uses: changesets/action@v2.1.2
+              env:
+                  NPM_CONFIG_FORCE: "true"
+              with:
+                  publish-script: ${{ env.NPM_TOKEN != '' && 'vp exec changeset publish' || '' }}
+                  commit-message: "chore(release): version packages"
+                  pr-title: "chore(release): version packages"

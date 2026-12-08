@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 /**
- * A plain Durable Object, written without `cffn`.
+ * A plain Durable Object, written without `@cffn/cffn`.
  *
  * State lives in private class fields, RPC methods are ordinary public
  * methods, and lifecycle hooks are overrides on the class.

@@ -67,7 +67,7 @@ export const CodeWindow = ({ file, children }: WindowProps) => (
     </div>
 );
 
-export const INSTALL_COMMAND = "npm i cffn";
+export const INSTALL_COMMAND = "npm i @cffn/cffn";
 export const SKILLS_INSTALL_COMMAND = "npx skills@latest add rayhanhamada/cffn";
 
 export const CommandPill = ({ command }: { readonly command: string }) => {

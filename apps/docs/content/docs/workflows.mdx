@@ -8,7 +8,7 @@ You write a workflow as functions, and `defineWorkflow` compiles them into a rea
 ## Definition
 
 ```ts
-import { defineWorkflow } from "cffn";
+import { defineWorkflow } from "@cffn/cffn";
 
 interface OrderParams {
     readonly orderId: string;
@@ -190,7 +190,7 @@ export { OrderWorkflow };
 `getWorkflowStub` returns the binding itself, with `create` params and `status().output` typed from the compiled class.
 
 ```ts
-import { getWorkflowStub } from "cffn";
+import { getWorkflowStub } from "@cffn/cffn";
 
 const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
 

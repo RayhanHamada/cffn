@@ -2,7 +2,7 @@
 name: cffn-workflows
 description: Define, run, and call Cloudflare Workflows with cffn's defineWorkflow and getWorkflowStub. Use when writing a workflow definition, declaring steps with retries/timeouts/rollback, typing `Env` and `Params`, handling replay and lifecycle hooks (init, onStart, onComplete, onError), or reading typed output from a workflow instance.
 license: MIT
-compatibility: Requires the cffn package and a Workers project with `cloudflare:workers` types.
+compatibility: Requires the @cffn/cffn package and a Workers project with `cloudflare:workers` types.
 metadata:
   author: RayhanHamada
   version: "0.2.0"
@@ -15,7 +15,7 @@ metadata:
 ## Definition
 
 ```ts
-import { defineWorkflow } from "cffn";
+import { defineWorkflow } from "@cffn/cffn";
 
 export interface OrderParams {
     readonly orderId: string;
@@ -130,7 +130,7 @@ Rollback handlers run in reverse step-start order when the instance fails or is 
 ## Typed clients
 
 ```ts
-import { getWorkflowStub } from "cffn";
+import { getWorkflowStub } from "@cffn/cffn";
 
 const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
 

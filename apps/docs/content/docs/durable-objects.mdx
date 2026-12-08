@@ -8,7 +8,7 @@ description: Defining a Durable Object, calling it through typed stubs, and test
 ## Definition
 
 ```ts
-import { defineDurableObject } from "cffn";
+import { defineDurableObject } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
@@ -215,7 +215,7 @@ On compatibility dates before `2026-04-07`, call `ws.close(code, reason)` yourse
 `getDoStub` strips the definition's `ctx` from each method, so every call returns `Promise<Awaited<Result>>`.
 
 ```ts
-import { getDoStub } from "cffn";
+import { getDoStub } from "@cffn/cffn";
 
 const counter = getDoStub(Counter, env.COUNTER, "global");
 const hits = await counter.increment(1);
@@ -244,7 +244,7 @@ Lifecycle methods do not appear as RPC methods. `newUniqueId` creates a new obje
 `createTestDoCtx` builds an in-memory `DurableObjectState`, runs `init` the same way the class does, and gives you a runner for every handler you declared.
 
 ```ts
-import { createTestDoCtx } from "cffn";
+import { createTestDoCtx } from "@cffn/cffn";
 import { expect, it } from "vitest";
 
 import { Counter } from "./counter.ts";

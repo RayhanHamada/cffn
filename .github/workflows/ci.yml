@@ -24,7 +24,7 @@ jobs:
                   node-version: "24"
                   cache: true
 
-            # `cffn` is consumed as a package: the playground imports its
+            # `@cffn/cffn` is consumed as a package: the playground imports its
             # build output, so build before type-checking and testing.
             - run: vp run -r --no-cache build
 
