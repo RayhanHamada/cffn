@@ -98,3 +98,5 @@ Package-level scripts work too, for example `vp run cffn#test` or `vp run playgr
 `.github/workflows/ci.yml` runs build → check → test on `main` pushes, every pull request, and manual dispatch, with `voidzero-dev/setup-vp` installing Vite+ and Node.js 24. The steps pass `--no-cache`: a cached rebuild can skip `cffn/dist` and `.cloudflare/types`, which the next step reads.
 
 `.github/workflows/deploy-docs.yml` deploys `apps/docs` to Cloudflare on `main` when the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets are set; it skips otherwise.
+
+`.github/workflows/preview-docs.yml` deploys `apps/docs` as a Worker Preview (`pr-<number>`) on pull requests that touch `apps/docs/**` or `skills/**`, comments the Preview URL on the pull request, and probes it. `.github/workflows/preview-docs-cleanup.yml` deletes that Preview when the pull request closes. Both use the same secrets, skip forks, and skip when the secrets are unset.

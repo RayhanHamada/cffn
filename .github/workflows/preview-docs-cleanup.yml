@@ -1,0 +1,88 @@
+name: Delete docs preview
+
+# No `paths` filter: closing a pull request must remove whatever
+# `preview-docs.yml` deployed, and a `closed` event carries no file list for
+# one to match against.
+on:
+    pull_request:
+        types: [closed]
+
+# Same group as `preview-docs.yml`: closing the pull request waits for an
+# in-flight deploy to finish instead of cancelling it mid-upload, so the
+# comment it writes is there for the check below and the Preview is deleted
+# rather than orphaned.
+concurrency:
+    group: preview-docs-${{ github.event.pull_request.number }}
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+    issues: read
+
+jobs:
+    delete:
+        name: Delete PR preview
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            # Most pull requests never deployed (no secret, no docs change, or
+            # a failed build), and the deploy step's comment is what marks the
+            # ones that did. Stopping here skips an install for those.
+            - name: Check for a deployed Preview
+              id: check
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+              run: |
+                  marker="<!-- docs-preview -->"
+                  comment_id="$(
+                    gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+                      --jq ".[] | select(.body | startswith(\"$marker\")) | .id" |
+                      tail -n 1
+                  )"
+                  if [ -n "$comment_id" ]; then
+                    echo "deployed=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "No deployed Preview for this pull request."
+                  fi
+
+            # Merging deletes `refs/pull/<N>/merge`, the ref a `pull_request`
+            # checkout defaults to. The base commit always exists, and the
+            # cleanup only needs the workspace manifests.
+            - uses: actions/checkout@v7
+              if: steps.check.outputs.deployed == 'true'
+              with:
+                  ref: ${{ github.event.pull_request.base.sha }}
+
+            - uses: voidzero-dev/setup-vp@v1.22.0
+              if: steps.check.outputs.deployed == 'true'
+              with:
+                  node-version: "24"
+                  cache: true
+
+            - name: Delete Worker Preview
+              if: steps.check.outputs.deployed == 'true'
+              env:
+                  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+                  PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+              run: |
+                  if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+                    echo "CLOUDFLARE_API_TOKEN is not set; skipping preview delete."
+                    exit 0
+                  fi
+                  # `cffn` is `worker.name` in apps/docs/cloudflare.config.ts.
+                  # Cloudflare evicts the least recently deployed Preview at
+                  # the account limit, so a Preview this workflow deployed can
+                  # already be gone. Deleting it again is not a failure.
+                  if ! output="$(
+                    vp exec --filter docs --fail-if-no-match -- cf previews delete "$PREVIEW_NAME" --worker cffn --force 2>&1
+                  )"; then
+                    if printf '%s' "$output" | grep -qE "404 Not Found|\[10025\]"; then
+                      echo "Preview $PREVIEW_NAME was already deleted."
+                      exit 0
+                    fi
+                    printf '%s\n' "$output"
+                    exit 1
+                  fi

@@ -1,0 +1,114 @@
+name: Preview docs
+
+on:
+    pull_request:
+        types: [opened, synchronize, reopened]
+        paths:
+            - "apps/docs/**"
+            - "skills/**"
+            - ".github/workflows/preview-docs.yml"
+
+# One Preview per pull request: a new commit cancels the run that is still
+# deploying the previous one. `preview-docs-cleanup.yml` joins the same group
+# so its delete runs after any in-flight deploy.
+concurrency:
+    group: preview-docs-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+    issues: write
+
+jobs:
+    preview:
+        name: Deploy PR preview
+        # Fork pull requests receive no repository secrets, so they cannot
+        # reach Cloudflare. Their runs skip instead of failing.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: voidzero-dev/setup-vp@v1.22.0
+              with:
+                  node-version: "24"
+                  cache: true
+
+            # `cf` delegates to `vp build` and never runs the `build` script,
+            # so the generated skill pages are regenerated explicitly. This
+            # keeps a preview of a `skills/**` change accurate even when the
+            # generated pages are not committed yet.
+            - name: Sync skill pages
+              run: vp run docs#skills
+
+            - name: Deploy Worker Preview
+              id: preview
+              env:
+                  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+                  PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+              run: |
+                  if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+                    echo "CLOUDFLARE_API_TOKEN is not set; skipping preview deploy."
+                    exit 0
+                  fi
+                  # `vp run` executes tasks in a clean environment, so the
+                  # Cloudflare credentials would not reach `cf`. `vp exec`
+                  # passes the step environment through. `cf` builds with
+                  # `isPreview: true`, logs the build to stderr, and prints the
+                  # result as one JSON object on stdout.
+                  output="$(vp exec --filter docs --fail-if-no-match -- cf previews deploy --preview-name "$PREVIEW_NAME")"
+                  printf '%s\n' "$output"
+                  url=""
+                  if [ -n "$output" ]; then
+                    url="$(printf '%s' "$output" | jq -r '(.preview_urls // [])[0] // (.deployment_urls // [])[0] // empty')"
+                  fi
+                  echo "deployed=true" >> "$GITHUB_OUTPUT"
+                  echo "url=$url" >> "$GITHUB_OUTPUT"
+
+            # Written whenever the deploy succeeded so the cleanup job can
+            # tell a real Preview apart from a skipped, cancelled, or failed
+            # deploy, and delete only the former.
+            - name: Comment preview URL
+              if: steps.preview.outputs.deployed == 'true'
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  PREVIEW_URL: ${{ steps.preview.outputs.url }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+              run: |
+                  marker="<!-- docs-preview -->"
+                  if [ -n "$PREVIEW_URL" ]; then
+                    line="Preview for ${HEAD_SHA:0:7}: $PREVIEW_URL"
+                  else
+                    line="Preview for ${HEAD_SHA:0:7} deployed, but it reported no URL. Enable Preview URLs on the \`cffn\` Worker to get one."
+                  fi
+                  body="$(
+                    printf '%s\n%s\n\n%s\n' \
+                      "$marker" \
+                      "$line" \
+                      "Updated on every push to this pull request."
+                  )"
+                  # Update this workflow's previous comment instead of adding
+                  # one per push. `gh pr comment --edit-last` edits whatever
+                  # the account commented last, so match the marker instead.
+                  comment_id="$(
+                    gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+                      --jq ".[] | select(.body | startswith(\"$marker\")) | .id" |
+                      tail -n 1
+                  )"
+                  if [ -n "$comment_id" ]; then
+                    gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" \
+                      -f body="$body" > /dev/null
+                  else
+                    gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+                      -f body="$body" > /dev/null
+                  fi
+
+            - name: Probe preview
+              if: steps.preview.outputs.url != ''
+              env:
+                  PREVIEW_URL: ${{ steps.preview.outputs.url }}
+              run: >-
+                  curl --fail --show-error --silent --location --retry 5 --retry-delay 2 --retry-all-errors --max-time 30 --output /dev/null "$PREVIEW_URL"
