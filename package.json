@@ -12,8 +12,9 @@
     "scripts": {
         "build": "vp run -r build",
         "check": "vp check",
+        "check:skills": "vpx scripts/validate-skills.ts",
         "test": "vp run -r test",
-        "ready": "vp run -r --no-cache build && vp check && vp run -r --no-cache test",
+        "ready": "vp run -r --no-cache build && vp check && vp run check:skills && vp run -r --no-cache test",
         "dev": "vp run playground#dev",
         "prepare": "vp config"
     },
