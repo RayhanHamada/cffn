@@ -1,5 +1,11 @@
 # @cffn/cffn
 
+## 0.2.0
+
+### Minor Changes
+
+- [#18](https://github.com/RayhanHamada/cffn/pull/18) [`3d7cf17`](https://github.com/RayhanHamada/cffn/commit/3d7cf1779b5cc4e40cb73b83c1fccb43c6354ce0) Thanks [@RayhanHamada](https://github.com/RayhanHamada)! - Add a functional API for Cloudflare Dynamic Workflows. `defineDynamicWorkflow` compiles a tenant loader into a dispatcher `WorkflowEntrypoint` and exposes `bind(metadata)` for metadata-tagged Workflow bindings, `getDynamicWorkflowRunner` types Worker Loader entrypoints, and `DynamicWorkflowBinding` plus `MissingDispatcherMetadataError` are re-exported so dispatchers only depend on `@cffn/cffn`.
+
 ## 0.1.0
 
 ### Minor Changes
