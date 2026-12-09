@@ -15,6 +15,21 @@ export class DurableObject<Env = unknown> {
     }
 }
 
+// oxlint-disable-next-line typescript/no-extraneous-class -- Minimal stand-in for the runtime RPC base class.
+export class RpcTarget {}
+
+export const exports: Record<string, unknown> = {};
+
+export class WorkerEntrypoint<Env = unknown, Props = unknown> {
+    protected ctx: ExecutionContext & { props: Props };
+    protected env: Env;
+
+    constructor(ctx: ExecutionContext & { props: Props }, env: Env) {
+        this.ctx = ctx;
+        this.env = env;
+    }
+}
+
 export class WorkflowEntrypoint<Env = unknown, Params = unknown> {
     protected ctx: ExecutionContext;
     protected env: Env;

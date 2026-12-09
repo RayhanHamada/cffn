@@ -6,6 +6,7 @@
         "handlers",
         "durable-objects",
         "workflows",
+        "dynamic-workflows",
         "skills"
     ]
 }
