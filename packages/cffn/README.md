@@ -621,6 +621,102 @@ describe("OrderWorkflow", () => {
 
 Always dispose the introspector, either with `await using` (requires `lib: ["esnext.disposable"]`) or explicitly with `await instance.dispose()`.
 
+## Dynamic workflows
+
+[Cloudflare Dynamic Workflows](https://developers.cloudflare.com/dynamic-workers/usage/dynamic-workflows/) run a different workflow implementation per tenant from one dispatcher Worker. cffn compiles the dispatcher into a `WorkflowEntrypoint` and types the metadata-tagged binding; tenant code still uses `defineWorkflow`.
+
+```ts
+// dispatcher: src/index.ts
+import {
+    defineDynamicWorkflow,
+    DynamicWorkflowBinding,
+    getDynamicWorkflowRunner,
+    handlers,
+} from "@cffn/cffn";
+
+// Required: the runtime looks this class up on the dispatcher's exports.
+export { DynamicWorkflowBinding };
+
+interface Env {
+    readonly LOADER: WorkerLoader;
+    readonly WORKFLOWS: Workflow;
+}
+
+interface TenantMetadata {
+    readonly tenantId: string;
+}
+
+export const Tenants = defineDynamicWorkflow<Env, TenantMetadata>()({
+    load: async ({ env, metadata }) => {
+        const stub = loadTenant(env, metadata);
+
+        return getDynamicWorkflowRunner(stub, "TenantWorkflow");
+    },
+});
+
+export const DynamicWorkflow = Tenants.entrypoint;
+
+const loadTenant = (env: Env, metadata: TenantMetadata) =>
+    env.LOADER.get(metadata.tenantId, async () => ({
+        compatibilityDate: "2026-12-09",
+        mainModule: "index.js",
+        modules: { "index.js": await fetchTenantCode(metadata.tenantId) },
+        env: {
+            // Every create() is tagged with the routing metadata.
+            WORKFLOWS: Tenants.bind(metadata),
+        },
+    }));
+
+export default handlers({
+    fetch(request, env) {
+        const tenantId = request.headers.get("x-tenant-id");
+
+        if (tenantId === null) {
+            return new Response("missing x-tenant-id", { status: 400 });
+        }
+
+        return loadTenant(env, { tenantId }).getEntrypoint().fetch(request);
+    },
+});
+```
+
+Tenant code is an ordinary cffn workflow. It sees the user payload and a normal `WorkflowStep`; the metadata envelope is removed by the dispatcher.
+
+```ts
+// tenant module, loaded by Worker Loader
+import { defineWorkflow, getWorkflowStub } from "@cffn/cffn";
+
+interface Env {
+    readonly WORKFLOWS: Workflow<{ orderId: string }>;
+}
+
+export const TenantWorkflow = defineWorkflow<Env, { orderId: string }>()({
+    steps: {
+        charge: (_wf, orderId: string) => `receipt:${orderId}`,
+    },
+    async run(wf) {
+        return { receipt: await wf.steps.charge(wf.params.orderId) };
+    },
+});
+
+export default {
+    async fetch(request: Request, env: Env) {
+        const orders = getWorkflowStub(TenantWorkflow, env.WORKFLOWS);
+        const instance = await orders.create({
+            params: await request.json<{ orderId: string }>(),
+        });
+
+        return Response.json({ id: await instance.id });
+    },
+};
+```
+
+Worker Loader does not bundle or resolve npm imports; it takes a module map. If tenant code imports `@cffn/cffn`, bundle it first (for example with `@cloudflare/worker-bundler`, putting `@cffn/cffn` in the input `package.json`). The playground tenant uses only `cloudflare:workers`, so its raw source can be passed directly.
+
+Declare the dispatcher class with `exports.workflow({ name })` and keep the matching `WORKFLOWS` binding on its own env; the library reads `this.env[bindingName]` and the default name is `"WORKFLOWS"`. `defineDynamicWorkflow(definition)` infers `Env` from an annotated loader, and the curried form pins `Env` and `Metadata`. Override the binding name per definition or per `bind(metadata, { bindingName })` call.
+
+Metadata is persisted on the instance payload and is visible to tenant code through `status()`; never put secrets in it. The inner event carries `payload`, `timestamp`, and `instanceId` only, so `wf.workflowName` is not forwarded. The wrapped binding forwards `create`, `createBatch`, and `get`; use the dispatcher's raw binding for `deleteBatch`. See the [dynamic workflows guide](https://cffn.rayhanhamada.workers.dev/docs/dynamic-workflows) for the full walkthrough, or the [playground](https://github.com/RayhanHamada/cffn/tree/main/examples/playground) for a Worker Loader example covered by a workerd test.
+
 ## Runtime edge cases
 
 - **Hibernation and eviction.** `vars` is per active instance and is lost when the object is evicted or hibernates. Persist durable state in `ctx.storage`. `init` runs again on construction, so it must be idempotent. Cloudflare provides no shutdown hook: write state incrementally instead of flushing on eviction.

@@ -22,6 +22,25 @@ export {
     defineDurableObject,
 } from "./define.ts";
 
+export {
+    DynamicWorkflowBinding,
+    MissingDispatcherMetadataError,
+} from "@cloudflare/dynamic-workflows";
+
+export {
+    type DefineDynamicWorkflow,
+    type DynamicWorkflowBindOptions,
+    type DynamicWorkflowDefinition,
+    type DynamicWorkflowDispatcher,
+    type DynamicWorkflowEntrypointClass,
+    type DynamicWorkflowInstance,
+    type DynamicWorkflowLoadContext,
+    type DynamicWorkflowMetadata,
+    type DynamicWorkflowRunner,
+    defineDynamicWorkflow,
+    getDynamicWorkflowRunner,
+} from "./dynamic-workflow.ts";
+
 export { type HandlersDefinition, handlers } from "./handlers.ts";
 
 export {

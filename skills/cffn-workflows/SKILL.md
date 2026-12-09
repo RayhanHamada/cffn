@@ -1,11 +1,11 @@
 ---
 name: cffn-workflows
-description: Define, run, and call Cloudflare Workflows with cffn's defineWorkflow and getWorkflowStub. Use when writing a workflow definition, declaring steps with retries/timeouts/rollback, typing `Env` and `Params`, handling replay and lifecycle hooks (init, onStart, onComplete, onError), or reading typed output from a workflow instance.
+description: Define, run, and call Cloudflare Workflows with cffn's defineWorkflow, getWorkflowStub, and defineDynamicWorkflow. Use when writing a workflow definition, declaring steps with retries/timeouts/rollback, typing `Env` and `Params`, handling replay and lifecycle hooks (init, onStart, onComplete, onError), reading typed output from a workflow instance, or dispatching per-tenant Dynamic Workflows through Worker Loader.
 license: MIT
 compatibility: Requires the @cffn/cffn package and a Workers project with `cloudflare:workers` types.
 metadata:
   author: RayhanHamada
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # cffn Workflows
@@ -126,6 +126,45 @@ Replay rules: a restarted instance re-executes `run` from the top. Only `step.do
 | `rollbackConfig` | Retry and timeout policy for the rollback handler |
 
 Rollback handlers run in reverse step-start order when the instance fails or is terminated with `rollback: true`. A step that fails before registering output gets `rollback.output === undefined`.
+
+## Dynamic workflows
+
+Dynamic Workflows load tenant code at run time. The tenant half is a normal `defineWorkflow`; the dispatcher half is `defineDynamicWorkflow`.
+
+```ts
+// dispatcher module
+import {
+    defineDynamicWorkflow,
+    DynamicWorkflowBinding,
+    getDynamicWorkflowRunner,
+} from "@cffn/cffn";
+
+// Required by the runtime's binding lookup.
+export { DynamicWorkflowBinding };
+
+export const Tenants = defineDynamicWorkflow<Env, { tenantId: string }>()({
+    load: async ({ env, metadata }) => {
+        const stub = env.LOADER.get(metadata.tenantId, async () => ({
+            compatibilityDate: "2026-12-09",
+            mainModule: "index.js",
+            modules: { "index.js": await fetchTenantCode(metadata.tenantId) },
+            env: { WORKFLOWS: Tenants.bind(metadata) },
+        }));
+
+        return getDynamicWorkflowRunner(stub, "TenantWorkflow");
+    },
+});
+
+export const DynamicWorkflow = Tenants.entrypoint;
+```
+
+- `load` runs once per `run()` call, including replays, and must be deterministic for the metadata. Return the tenant `defineWorkflow` class instance or a Worker Loader entrypoint typed by `getDynamicWorkflowRunner`.
+- `bind(metadata)` returns the wrapped Workflow binding to put in the Dynamic Worker's `env`. It throws unless `DynamicWorkflowBinding` is exported from the dispatcher module.
+- The compiled entrypoint is a real `WorkflowEntrypoint`; register `Tenants.entrypoint` as the Workflow `class_name`.
+- Tenant code calls `getWorkflowStub(TenantWorkflow, env.WORKFLOWS)` unchanged. On that side `instance.id` is an RpcPromise, so `await instance.id`.
+- Metadata is persisted on the instance payload: no secrets. The inner event has `payload`, `timestamp`, and `instanceId`; `wf.workflowName` is not forwarded.
+- The wrapped binding forwards `create`, `createBatch`, and `get`; use the dispatcher's raw `WORKFLOWS` binding for `deleteBatch`.
+- Worker Loader takes a `modules` map and does not resolve npm imports. A tenant module that imports `@cffn/cffn` must be bundled first (for example with `@cloudflare/worker-bundler`, with `@cffn/cffn` in the input `package.json`). The playground tenant uses only `cloudflare:workers`, so it needs no package dependency.
 
 ## Typed clients
 
