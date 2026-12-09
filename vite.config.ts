@@ -10,10 +10,7 @@ import tanstack from "ultracite/oxlint/tanstack";
 import vitest from "ultracite/oxlint/vitest";
 import { defineProject } from "vite-plus";
 
-const ADDITIONAL_IGNORE_PATTERNS: string[] = [
-    "**/*.md",
-    "apps/docs/content/docs/skills/cffn-*.mdx",
-];
+const ADDITIONAL_IGNORE_PATTERNS: string[] = ["**/*.md"];
 
 export default defineProject({
     test: {

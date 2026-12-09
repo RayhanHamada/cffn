@@ -12,7 +12,7 @@
     "scripts": {
         "build": "vp run -r build",
         "check": "vp check",
-        "check:skills": "skill-check check skills --no-security-scan --strict && vpx apps/docs/scripts/sync-skills.ts --check",
+        "check:skills": "skill-check check skills --no-security-scan --strict",
         "test": "vp run -r test",
         "ready": "vp run -r --no-cache build && vp check && vp run check:skills && vp run -r --no-cache test",
         "dev": "vp run playground#dev",

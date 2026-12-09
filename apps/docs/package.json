@@ -4,13 +4,12 @@
     "type": "module",
     "sideEffects": false,
     "scripts": {
-        "dev": "vpx scripts/sync-skills.ts && cf dev",
-        "build": "vpx scripts/sync-skills.ts && cf build",
+        "dev": "cf dev",
+        "build": "cf build",
         "deploy": "cf deploy",
         "preview": "vite preview",
-        "check": "vpx scripts/sync-skills.ts --check && vp check",
-        "typecheck": "cf workers types && vp check --no-fmt --no-lint",
-        "skills": "vpx scripts/sync-skills.ts"
+        "check": "vp check",
+        "typecheck": "cf workers types && vp check --no-fmt --no-lint"
     },
     "dependencies": {
         "@tanstack/react-router": "1.170.46",
