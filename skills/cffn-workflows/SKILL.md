@@ -164,6 +164,7 @@ export const DynamicWorkflow = Tenants.entrypoint;
 - Tenant code calls `getWorkflowStub(TenantWorkflow, env.WORKFLOWS)` unchanged. On that side `instance.id` is an RpcPromise, so `await instance.id`.
 - Metadata is persisted on the instance payload: no secrets. The inner event has `payload`, `timestamp`, and `instanceId`; `wf.workflowName` is not forwarded.
 - The wrapped binding forwards `create`, `createBatch`, and `get`; use the dispatcher's raw `WORKFLOWS` binding for `deleteBatch`.
+- Worker Loader takes a `modules` map and does not resolve npm imports. A tenant module that imports `@cffn/cffn` must be bundled first (for example with `@cloudflare/worker-bundler`, with `@cffn/cffn` in the input `package.json`). The playground tenant uses only `cloudflare:workers`, so it needs no package dependency.
 
 ## Typed clients
 

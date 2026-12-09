@@ -121,6 +121,25 @@ export default {
 
 The tenant never sees the metadata envelope: `wf.params` is the payload passed to `create()`, and `context.status().output` is typed from `TenantWorkflow`.
 
+### Bundling the tenant module
+
+Worker Loader has no build step and does not resolve bare package specifiers. It receives a `modules` map, so every import must already be present there. If tenant code imports `@cffn/cffn`, bundle it before calling `env.LOADER.get(...)`. With [`@cloudflare/worker-bundler`](https://github.com/cloudflare/agents/tree/main/packages/worker-bundler), put `@cffn/cffn` in the input `package.json`; esbuild resolves it from the registry and inlines it into the module map:
+
+```ts
+import { createWorker } from "@cloudflare/worker-bundler";
+
+const { mainModule, modules } = await createWorker({
+    files: {
+        "src/index.ts": tenantSource,
+        "package.json": JSON.stringify({
+            dependencies: { "@cffn/cffn": "^0.1.0" },
+        }),
+    },
+});
+```
+
+The playground's tenant module uses only `cloudflare:workers`, so it needs no package.json and is passed to the loader as raw source.
+
 ## Worker configuration
 
 Declare the dispatcher class as a Workflow export and keep the matching binding on the dispatcher's own env. The binding points back at the dispatcher; the library reads it from `this.env[bindingName]`.

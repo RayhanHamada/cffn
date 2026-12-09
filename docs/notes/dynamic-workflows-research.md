@@ -46,6 +46,11 @@ it on `cloudflare:workers` `exports`.
   generic `getEntrypoint` trips TS 7 circular-type checks (`MethodOrProperty`,
   `MaybeCallableProvider`) when the generated `Env` is in scope. `getDynamicWorkflowRunner` takes
   `WorkerStub` directly; a cast at the loader boundary would otherwise be required.
+- **Worker Loader does no package resolution.** The `modules` map must contain every imported
+  module; there is no build step and no `node_modules` lookup. Tenant code importing
+  `@cffn/cffn` must be bundled first (for example with `@cloudflare/worker-bundler`, declaring
+  `@cffn/cffn` in the bundler's input `package.json`). The playground tenant is deliberately
+  platform-only so it can be passed as raw source.
 - **Tests cannot load `cloudflare:workers` at runtime.** The package suite aliases the module to a
   shim; the dependency also needs `server.deps.inline` so Vite transforms it instead of handing it
   to Node's ESM loader.
