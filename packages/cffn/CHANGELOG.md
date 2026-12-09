@@ -1,5 +1,11 @@
 # @cffn/cffn
 
+## 0.2.2
+
+### Patch Changes
+
+- [#24](https://github.com/RayhanHamada/cffn/pull/24) [`cc04fc6`](https://github.com/RayhanHamada/cffn/commit/cc04fc64b257d998e49b34b8557bcaae7cc6c0ef) Thanks [@RayhanHamada](https://github.com/RayhanHamada)! - Make `@cloudflare/dynamic-workflows` an optional peer dependency. Dynamic Workflow dispatcher helpers now ship on the `@cffn/cffn/dynamic-workflows` subpath, so the root entry no longer imports the package. Install `@cloudflare/dynamic-workflows` only when you use Dynamic Workflows.
+
 ## 0.2.1
 
 ### Patch Changes
