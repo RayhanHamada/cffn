@@ -9,7 +9,7 @@
 
 A small, functional API over Workers, Durable Objects, and Workflows, inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typescript). Describe state and behavior in plain objects, and get typed RPC, per-instance vars, lifecycle hooks, and a test harness. Everything compiles to real `DurableObject`, `WorkflowEntrypoint`, and `ExportedHandler` classes.
 
-[**Documentation**](https://cffn.rayhanhamada.workers.dev/) · [API reference](packages/cffn/README.md) · [Examples](examples/) · [Agent skills](skills/README.md)
+[**Documentation**](https://cffn.rayhanhamada.workers.dev/) · [Package README](packages/cffn/README.md) · [Examples](examples/) · [Agent skills](skills/README.md)
 
 ```bash
 npm install @cffn/cffn
@@ -81,7 +81,7 @@ const { status, output } = await instance.status();
 ## Where to next
 
 - **[Full documentation](https://cffn.rayhanhamada.workers.dev/)** — guides and every API.
-- **[API reference](packages/cffn/README.md)** — the complete package surface.
+- **[Package README](packages/cffn/README.md)** — install, quick starts, and an API map.
 - **[Playground](examples/playground/README.md)** — a runnable plain Worker.
 - **[TanStack Start playground](examples/playground-tstart/README.md)** — cffn inside a full-stack app.
 
