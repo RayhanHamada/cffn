@@ -1,11 +1,9 @@
 ---
 title: Agent skills
-description: Install the cffn agent skills so an AI coding agent knows the library's API, wiring, and testing patterns.
+description: Install cffn as agent skills so an AI coding agent knows the library.
 ---
 
-cffn ships four [Agent Skills](https://agentskills.io/specification) — the same format [skills.sh](https://skills.sh) installs. Each one is a `SKILL.md` an agent loads when a task matches it: writing a Durable Object, declaring a Workflow, typing a Worker entrypoint, or testing any of them.
-
-They live in [`skills/`](https://github.com/RayhanHamada/cffn/tree/main/skills) in the repository. Each page below shows the same text an agent loads.
+cffn is installable as [Agent Skills](https://agentskills.io/specification), the same format [skills.sh](https://skills.sh) installs.
 
 ## Install
 
@@ -15,27 +13,4 @@ npx skills@latest add rayhanhamada/cffn
 
 The CLI asks which skills to install and which detected agents to write them to. Project installs are recorded in `skills-lock.json`; `npx skills install` restores them on another machine.
 
-## The skills
-
-| Skill | What the agent learns |
-| --- | --- |
-| [`cffn-durable-objects`](/docs/skills/cffn-durable-objects) | `defineDurableObject`, the `DoContext` handlers receive as `ctx`, `vars` versus `ctx.storage`, reserved method names, `init`/`alarm`/`fetch`/`websocket`, `getDoStub`, and the `cf` binding wiring. |
-| [`cffn-workflows`](/docs/skills/cffn-workflows) | `defineWorkflow` in both call forms, steps with retries/timeouts/rollback, replay rules, lifecycle hooks, and `getWorkflowStub` output typing. |
-| [`cffn-worker-handlers`](/docs/skills/cffn-worker-handlers) | The `handlers` helper, `Env` and queue message typing, and each supported event field. |
-| [`cffn-testing`](/docs/skills/cffn-testing) | `createTestDoCtx`, the `cloudflare:workers` shim for plain Node, workerd tests with `@cloudflare/vitest-plugin`, and `introspectWorkflowInstance`. |
-
-Each page below mirrors the `SKILL.md` an agent loads. The pages are generated from `skills/` and committed, so `bun run check:skills` fails when they drift.
-
-## Discovery
-
-This site also publishes the skills over HTTPS under `/.well-known/agent-skills/`, so a deployed origin works as an install source without GitHub. The index lists each skill's name, description, `SKILL.md` URL, and SHA-256 digest.
-
-## Validation
-
-`bun run check:skills` runs [`skill-check`](https://github.com/thedaviddias/skill-check) over `skills/` with `--strict`, so a warning fails CI. The reference implementation, `skills-ref validate skills/<name>`, is the second opinion. `bun run check` in `apps/docs` also fails when these pages drift from `skills/`.
-
-<Callout title="Keep the prose in one place">
-    The skills and the guides cover the same API. When a behavior changes, edit
-    the files in `skills/`; both this page's index and the guides are built from
-    the repository, so a rename cannot leave the published skills behind.
-</Callout>
+The sources live in [`skills/`](https://github.com/RayhanHamada/cffn/tree/main/skills), and the site publishes them under `/.well-known/agent-skills/`, so a deployed origin works as an install source without GitHub. Each page in this section mirrors the `SKILL.md` an agent loads.
