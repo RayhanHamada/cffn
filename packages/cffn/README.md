@@ -1,6 +1,6 @@
 # @cffn/cffn
 
-A small, functional API over Cloudflare Workers, Durable Objects, and Workflows. Describe state and behavior in plain objects and get typed RPC, lifecycle hooks, and tests — compiled to real `DurableObject`, `WorkflowEntrypoint`, and `ExportedHandler` classes.
+A small, functional API over Cloudflare Durable Objects, Workflows, and Workers. Define plain objects, get typed RPC and real platform classes.
 
 [Documentation](https://cffn.rayhanhamada.workers.dev/) · [Examples](https://github.com/RayhanHamada/cffn/tree/main/examples)
 
@@ -10,7 +10,7 @@ A small, functional API over Cloudflare Workers, Durable Objects, and Workflows.
 npm install @cffn/cffn
 ```
 
-Requires a compatibility date on or after `2024-04-03`. Workers projects must include the runtime types, unless `cf workers types` generates them:
+Requires compatibility date `2024-04-03` or later and the Workers runtime types, unless `cf workers types` generates them:
 
 ```json
 {
@@ -63,7 +63,7 @@ export const Counter = defineDurableObject({
 });
 ```
 
-`Counter` is a real `DurableObject<Env>` subclass: export it from the Worker and declare the Durable Object binding as usual. A definition also supports `init`/`setup`, `connect`, and hibernatable `websocket` handlers (`message`, `close`, `error`).
+`Counter` is a real `DurableObject` subclass: export it and bind it as usual. Also supports `init`/`setup`, `connect`, and hibernatable `websocket` handlers.
 
 Call it through a typed stub:
 
@@ -72,13 +72,13 @@ const counter = getDoStub(Counter, env.COUNTER, "global"); // idFromName("global
 const hits = await counter.increment(1); // number
 ```
 
-Inside a definition, `ctx` is a `DoContext` (`ctx`, `env`, `id`, `storage`, `vars`), not the Worker's `ExecutionContext`. `Env` defaults to the generated `Cloudflare.Env`; annotate a handler context to pin a hand-written environment. `getDoStub` injects `ctx` and types the remaining arguments and result. The target can be a name, a `DurableObjectId`, `{ newUniqueId: {} }`, or `{ idFromString: string }`.
+`ctx` is a `DoContext` (`ctx`, `env`, `id`, `storage`, `vars`), not the Worker's `ExecutionContext`. `Env` defaults to `Cloudflare.Env`. Targets: a name, a `DurableObjectId`, `{ newUniqueId: {} }`, or `{ idFromString: string }`.
 
 ### `vars`
 
-- A plain value is `structuredClone`d per instance. For non-cloneable state (functions, `WeakMap`, class instances) or values that depend on `env`, use a `(state, env) => Vars` factory and annotate its parameter and return type.
-- `vars` resets on eviction and hibernation. Persist durable state in `ctx.storage`.
-- `init`/`setup` runs inside `blockConcurrencyWhile` before any event, so keep it idempotent and short.
+- Plain values are `structuredClone`d per instance. Use `(state, env) => Vars` for non-cloneable or env-dependent state.
+- `vars` resets on eviction and hibernation; persist durable state in `ctx.storage`.
+- `init`/`setup` runs inside `blockConcurrencyWhile`; keep it idempotent and short.
 
 ## Workflows
 
@@ -108,11 +108,11 @@ const instance = await orders.create({
 const { output } = await instance.status(); // typed output
 ```
 
-`OrderWorkflow` compiles to a `WorkflowEntrypoint<Cloudflare.Env, OrderParams>` subclass. The curried `defineWorkflow<Env, Params>()(definition)` form fixes `Env` and `Params` before the definition is checked; the direct form infers them and defaults `Env` to `Cloudflare.Env`.
+`OrderWorkflow` compiles to a `WorkflowEntrypoint` subclass. The curried form pins `Env` and `Params`; the direct form infers them.
 
-Steps accept `retries`, `timeout`, `sensitive`, and `rollback`. `run` receives the native `event` and `step` objects. Lifecycle hooks are `init`/`setup`, `onStart`, `onComplete`, and `onError`.
+Steps support `retries`, `timeout`, `sensitive`, and `rollback`. Lifecycle hooks: `init`/`setup`, `onStart`, `onComplete`, `onError`.
 
-For Dynamic Workflows, `defineDynamicWorkflow` compiles a dispatcher and `getDynamicWorkflowRunner` types Worker Loader entrypoints. See the [dynamic workflows guide](https://cffn.rayhanhamada.workers.dev/docs/dynamic-workflows).
+Dynamic Workflows: `defineDynamicWorkflow` compiles a dispatcher and `getDynamicWorkflowRunner` types Worker Loader entrypoints. See the [guide](https://cffn.rayhanhamada.workers.dev/docs/dynamic-workflows).
 
 ## Worker handlers
 
@@ -124,7 +124,7 @@ export default handlers({
 });
 ```
 
-`handlers` types a plain object as an `ExportedHandler`; every field keeps the native `(event, env, ctx)` signature. `Env` defaults to `Cloudflare.Env`, so generated binding types flow through. Annotate an `env` parameter or call `handlers<MyEnv>(...)` to pin a hand-written environment. A plain `ExportedHandler` object remains fully supported.
+`handlers` types a Worker default export as an `ExportedHandler`, keeping native `(event, env, ctx)` signatures. `Env` defaults to `Cloudflare.Env`; annotate `env` or pass `handlers<MyEnv>()` to override.
 
 ## Testing
 
@@ -137,9 +137,9 @@ await expect(test.call("increment", 2)).resolves.toBe(2);
 expect(test.vars.hits).toBe(2);
 ```
 
-`createTestDoCtx` runs a definition without workerd, with an in-memory storage implementation and a mock `blockConcurrencyWhile`. It exposes `ctx`, `env`, `vars`, `ready`, `call`, `alarm`, `fetch`, `connect`, and the `websocket` handlers.
+`createTestDoCtx` runs a definition without workerd, with in-memory storage and a mock `blockConcurrencyWhile`. Exposes `ctx`, `env`, `vars`, `ready`, `call`, `alarm`, `fetch`, `connect`, and the `websocket` handlers.
 
-Under plain Node/Vitest, alias `cloudflare:workers` to a minimal `DurableObject` constructor shim, because the compiled class imports the Workers base class. `@cloudflare/vitest-plugin` resolves it natively with no alias.
+Under Node/Vitest, alias `cloudflare:workers` to a constructor shim, or use `@cloudflare/vitest-plugin`, which resolves it natively.
 
 ## API
 
