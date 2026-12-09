@@ -334,7 +334,7 @@ describe(getDynamicWorkflowRunner, () => {
         const options = { props: { tenantId: "tenant-1" } };
 
         const resolved = getDynamicWorkflowRunner<unknown, string>(
-            { getEntrypoint },
+            { getEntrypoint } as unknown as WorkerStub,
             "TenantWorkflow",
             options
         );
@@ -345,7 +345,10 @@ describe(getDynamicWorkflowRunner, () => {
 
     it("rejects an empty export name", () => {
         expect(() =>
-            getDynamicWorkflowRunner({ getEntrypoint: () => ({}) }, "")
+            getDynamicWorkflowRunner(
+                { getEntrypoint: () => ({}) } as unknown as WorkerStub,
+                ""
+            )
         ).toThrow(
             "cffn: a dynamic workflow export name must be a non-empty string."
         );
@@ -363,7 +366,7 @@ describe(getDynamicWorkflowRunner, () => {
 
     it("types params and output through the helper", () => {
         const runner = getDynamicWorkflowRunner<TenantParams, TenantOutput>(
-            { getEntrypoint: () => ({}) },
+            { getEntrypoint: () => ({}) } as unknown as WorkerStub,
             "TenantWorkflow"
         );
 

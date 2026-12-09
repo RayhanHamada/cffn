@@ -42,6 +42,10 @@ it on `cloudflare:workers` `exports`.
   no `deleteBatch`; use the dispatcher's raw binding for deletion. Its `createBatch` implementation
   maps over an array, so the newer object form (`{ count }`) is not supported through the wrapper.
 - **The official library is pre-1.0 (0.1.1).** Keep the adapter thin and pin `^0.1.1` (0.x caret).
+- **TypeScript recursion in Worker projects.** Structurally typing a stub around `WorkerStub`'s
+  generic `getEntrypoint` trips TS 7 circular-type checks (`MethodOrProperty`,
+  `MaybeCallableProvider`) when the generated `Env` is in scope. `getDynamicWorkflowRunner` takes
+  `WorkerStub` directly; a cast at the loader boundary would otherwise be required.
 - **Tests cannot load `cloudflare:workers` at runtime.** The package suite aliases the module to a
   shim; the dependency also needs `server.deps.inline` so Vite transforms it instead of handing it
   to Node's ESM loader.

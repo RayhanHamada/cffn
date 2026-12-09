@@ -37,7 +37,6 @@ export {
     type DynamicWorkflowLoadContext,
     type DynamicWorkflowMetadata,
     type DynamicWorkflowRunner,
-    type DynamicWorkflowWorkerStub,
     defineDynamicWorkflow,
     getDynamicWorkflowRunner,
 } from "./dynamic-workflow.ts";

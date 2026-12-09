@@ -150,6 +150,10 @@ export default defineConfig({
 });
 ```
 
+## Runnable example
+
+The playground Worker runs this end to end in workerd: `src/dynamic-workflow.ts` defines the dispatcher, `src/tenant-workflow.js` is the raw tenant module loaded through `LOADER`, and `test/dynamic-workflow.test.ts` asserts the tenant metadata round-trips through the instance output.
+
 ## Edge cases
 
 - **Metadata is persisted, not private.** The engine stores the envelope in the instance payload; tenant code can read it back with `status()`. Put routing keys there, never secrets or authorization decisions.

@@ -1,11 +1,16 @@
 import { getDoStub, getWorkflowStub, handlers } from "@cffn/cffn";
 
 import { Counter } from "./counter.ts";
+import { getTenantWorkflows } from "./dynamic-workflow.ts";
 import { OrderWorkflow } from "./order-workflow.ts";
 
 export { BareCounter } from "./bare.ts";
 
 export { Counter } from "./counter.ts";
+
+export { DynamicWorkflowBinding } from "@cffn/cffn";
+
+export { DynamicOrderWorkflow } from "./dynamic-workflow.ts";
 
 export { OrderWorkflow } from "./order-workflow.ts";
 
@@ -27,6 +32,10 @@ export default handlers({
 
         if (url.pathname.startsWith("/workflow")) {
             return await handleWorkflow(request, url, env);
+        }
+
+        if (url.pathname.startsWith("/dynamic-workflow")) {
+            return await handleDynamicWorkflow(request, url);
         }
 
         return await handleCffn(request, url, name, env);
@@ -99,6 +108,47 @@ const handleWorkflow = async (request: Request, url: URL, env: Env) => {
 
     const id = url.pathname.slice("/workflow/".length);
     const instance = await orders.get(id);
+    const { status, output } = await instance.status();
+
+    return Response.json({ id, status, output });
+};
+
+const handleDynamicWorkflow = async (request: Request, url: URL) => {
+    const tenantId = url.searchParams.get("tenantId") ?? "demo";
+    const workflows = getTenantWorkflows(tenantId);
+
+    if (url.pathname === "/dynamic-workflow" && request.method === "POST") {
+        const orderId = url.searchParams.get("orderId") ?? crypto.randomUUID();
+        const amount = Number(url.searchParams.get("amount") ?? "1");
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+            return Response.json(
+                { error: "amount must be a positive number" },
+                { status: 400 }
+            );
+        }
+
+        const instance = await workflows.create({
+            id: `${tenantId}-${orderId}`,
+            params: { orderId, amount },
+        });
+
+        const id = await Promise.resolve(instance.id);
+
+        return Response.json({ id, tenantId });
+    }
+
+    if (!url.pathname.startsWith("/dynamic-workflow/")) {
+        return Response.json(
+            {
+                error: "use POST /dynamic-workflow or GET /dynamic-workflow/<id>",
+            },
+            { status: 404 }
+        );
+    }
+
+    const id = url.pathname.slice("/dynamic-workflow/".length);
+    const instance = await workflows.get(id);
     const { status, output } = await instance.status();
 
     return Response.json({ id, status, output });

@@ -713,7 +713,7 @@ export default {
 
 Declare the dispatcher class with `exports.workflow({ name })` and keep the matching `WORKFLOWS` binding on its own env; the library reads `this.env[bindingName]` and the default name is `"WORKFLOWS"`. `defineDynamicWorkflow(definition)` infers `Env` from an annotated loader, and the curried form pins `Env` and `Metadata`. Override the binding name per definition or per `bind(metadata, { bindingName })` call.
 
-Metadata is persisted on the instance payload and is visible to tenant code through `status()`; never put secrets in it. The inner event carries `payload`, `timestamp`, and `instanceId` only, so `wf.workflowName` is not forwarded. The wrapped binding forwards `create`, `createBatch`, and `get`; use the dispatcher's raw binding for `deleteBatch`. See the [dynamic workflows guide](https://cffn.rayhanhamada.workers.dev/docs/dynamic-workflows) for the full walkthrough.
+Metadata is persisted on the instance payload and is visible to tenant code through `status()`; never put secrets in it. The inner event carries `payload`, `timestamp`, and `instanceId` only, so `wf.workflowName` is not forwarded. The wrapped binding forwards `create`, `createBatch`, and `get`; use the dispatcher's raw binding for `deleteBatch`. See the [dynamic workflows guide](https://cffn.rayhanhamada.workers.dev/docs/dynamic-workflows) for the full walkthrough, or the [playground](https://github.com/RayhanHamada/cffn/tree/main/examples/playground) for a Worker Loader example covered by a workerd test.
 
 ## Runtime edge cases
 

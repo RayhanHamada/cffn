@@ -106,11 +106,6 @@ export interface DynamicWorkflowEntrypointClass<
     >;
 }
 
-/** The subset of a Worker Loader stub used to reach a tenant workflow. */
-export interface DynamicWorkflowWorkerStub {
-    getEntrypoint(name: string, options?: WorkerStubEntrypointOptions): unknown;
-}
-
 /**
  * The compiled dispatcher:
  * - `entrypoint` is the class to export and register as the Workflow
@@ -300,7 +295,7 @@ export const defineDynamicWorkflow =
  * unchanged.
  */
 export const getDynamicWorkflowRunner = <Params = unknown, Output = unknown>(
-    stub: DynamicWorkflowWorkerStub,
+    stub: WorkerStub,
     exportName: string,
     options?: WorkerStubEntrypointOptions
 ): DynamicWorkflowRunner<Params, Output> => {
@@ -310,8 +305,8 @@ export const getDynamicWorkflowRunner = <Params = unknown, Output = unknown>(
         );
     }
 
-    return stub.getEntrypoint(exportName, options) as DynamicWorkflowRunner<
-        Params,
-        Output
-    >;
+    return stub.getEntrypoint(
+        exportName,
+        options
+    ) as unknown as DynamicWorkflowRunner<Params, Output>;
 };
