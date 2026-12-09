@@ -68,10 +68,47 @@ jobs:
                   commit-message: "chore(release): version packages"
                   pr-title: "chore(release): version packages"
 
-    docs:
-        name: Deploy production docs
+    docs-changes:
+        name: Detect docs changes
         # Production docs only from main, including manual dispatches.
         if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        outputs:
+            changed: ${{ steps.diff.outputs.changed }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  # The diff baseline is the push's `before` commit.
+                  fetch-depth: 0
+
+            - name: Check apps/docs inputs
+              id: diff
+              env:
+                  BEFORE: ${{ github.event.before }}
+                  EVENT: ${{ github.event_name }}
+              run: |
+                  # Manual runs deploy unconditionally.
+                  if [ "$EVENT" != "push" ]; then
+                    echo "changed=true" >> "$GITHUB_OUTPUT"
+                    exit 0
+                  fi
+                  # A new branch or a force-push can leave `before` unreachable.
+                  if ! git rev-parse --verify --quiet "$BEFORE^{commit}" >/dev/null; then
+                    echo "changed=true" >> "$GITHUB_OUTPUT"
+                    exit 0
+                  fi
+                  # `apps/docs` imports `skills/` at build time.
+                  if git diff --quiet "$BEFORE" HEAD -- apps/docs skills; then
+                    echo "changed=false" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "changed=true" >> "$GITHUB_OUTPUT"
+                  fi
+
+    docs:
+        name: Deploy production docs
+        needs: docs-changes
+        if: needs.docs-changes.outputs.changed == 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 20
         steps:

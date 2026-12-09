@@ -102,7 +102,7 @@ Package-level scripts work too, for example `vp run @cffn/cffn#test` or `vp run 
 
 `.github/workflows/ci.yml` runs build → check → test on `main` pushes, every pull request, and manual dispatch, with `voidzero-dev/setup-vp` installing Vite+ and Node.js 24. The steps pass `--no-cache`: a cached rebuild can skip `cffn/dist` and `.cloudflare/types`, which the next step reads.
 
-`.github/workflows/release.yml` deploys `apps/docs` to production on `main`, and `.github/workflows/docs-preview.yml` deploys a Cloudflare preview for every other branch. Both skip the deploy when the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets are not set.
+`.github/workflows/release.yml` deploys `apps/docs` to production when a `main` push changes `apps/docs` or `skills/` (manual dispatches always deploy), and `.github/workflows/docs-preview.yml` deploys a Cloudflare preview for every other branch. Both skip the deploy when the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets are not set.
 
 ## Releasing
 
