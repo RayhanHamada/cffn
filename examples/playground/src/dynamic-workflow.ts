@@ -1,4 +1,7 @@
-import { defineDynamicWorkflow, getDynamicWorkflowRunner } from "@cffn/cffn";
+import {
+    defineDynamicWorkflow,
+    getDynamicWorkflowRunner,
+} from "@cffn/cffn/dynamic-workflows";
 
 // oxlint-disable-next-line import/default -- Vite's ?raw virtual module exports a string.
 import tenantSource from "./tenant-workflow.js?raw";

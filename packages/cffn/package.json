@@ -21,6 +21,11 @@
             "import": "./dist/index.mjs",
             "default": "./dist/index.mjs"
         },
+        "./dynamic-workflows": {
+            "types": "./dist/dynamic-workflows.d.mts",
+            "import": "./dist/dynamic-workflows.mjs",
+            "default": "./dist/dynamic-workflows.mjs"
+        },
         "./package.json": "./package.json"
     },
     "publishConfig": {
@@ -33,13 +38,19 @@
         "check": "vp check",
         "prepublishOnly": "vp run build"
     },
-    "dependencies": {
-        "@cloudflare/dynamic-workflows": "^0.1.1"
-    },
     "devDependencies": {
+        "@cloudflare/dynamic-workflows": "^0.1.1",
         "@cloudflare/workers-types": "latest",
         "@types/node": "^26.6.5",
         "typescript": "^7.0.2",
         "vite-plus": "catalog:"
+    },
+    "peerDependencies": {
+        "@cloudflare/dynamic-workflows": "^0.1.1"
+    },
+    "peerDependenciesMeta": {
+        "@cloudflare/dynamic-workflows": {
+            "optional": true
+        }
     }
 }

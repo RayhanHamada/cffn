@@ -8,7 +8,7 @@ export { BareCounter } from "./bare.ts";
 
 export { Counter } from "./counter.ts";
 
-export { DynamicWorkflowBinding } from "@cffn/cffn";
+export { DynamicWorkflowBinding } from "@cffn/cffn/dynamic-workflows";
 
 export { DynamicOrderWorkflow } from "./dynamic-workflow.ts";
 

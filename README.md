@@ -72,6 +72,7 @@ const { status, output } = await instance.status();
 - `defineWorkflow` — steps, params, retries, and status output, typed end to end.
 - `handlers` — types a Worker default export as an `ExportedHandler` while keeping native argument positions.
 - `createTestDoCtx` — unit-test definitions without starting workerd.
+- `defineDynamicWorkflow` — optional Dynamic Workflows dispatcher helpers; install `@cloudflare/dynamic-workflows` and import from `@cffn/cffn/dynamic-workflows`.
 
 ## Requirements
 

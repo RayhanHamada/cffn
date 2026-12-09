@@ -24,7 +24,7 @@ import {
     MissingDispatcherMetadataError,
     defineDynamicWorkflow,
     getDynamicWorkflowRunner,
-} from "./index.ts";
+} from "./dynamic-workflows.ts";
 import { defineWorkflow } from "./workflow.ts";
 
 interface TestEnv {
@@ -249,7 +249,7 @@ describe(defineDynamicWorkflow, () => {
         });
 
         expect(() => dispatcher.bind({ tenantId: "tenant-1" })).toThrow(
-            'cffn: DynamicWorkflowBinding is not registered on `cloudflare:workers` exports. Add `export { DynamicWorkflowBinding } from "@cffn/cffn";` to the dispatcher module.'
+            'cffn: DynamicWorkflowBinding is not registered on `cloudflare:workers` exports. Add `export { DynamicWorkflowBinding } from "@cffn/cffn/dynamic-workflows";` to the dispatcher module.'
         );
     });
 

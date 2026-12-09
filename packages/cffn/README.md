@@ -112,7 +112,13 @@ const { output } = await instance.status(); // typed output
 
 Steps support `retries`, `timeout`, `sensitive`, and `rollback`. Lifecycle hooks: `init`/`setup`, `onStart`, `onComplete`, `onError`.
 
-Dynamic Workflows: `defineDynamicWorkflow` compiles a dispatcher and `getDynamicWorkflowRunner` types Worker Loader entrypoints. See the [guide](https://cffn.rayhanhamada.workers.dev/docs/dynamic-workflows).
+Dynamic Workflows: `defineDynamicWorkflow` compiles a dispatcher and `getDynamicWorkflowRunner` types Worker Loader entrypoints. They are opt-in: install `@cloudflare/dynamic-workflows` alongside cffn and import the dispatcher helpers from `@cffn/cffn/dynamic-workflows`:
+
+```bash
+npm install @cloudflare/dynamic-workflows
+```
+
+See the [guide](https://cffn.rayhanhamada.workers.dev/docs/dynamic-workflows).
 
 ## Worker handlers
 
@@ -151,7 +157,7 @@ Under Node/Vitest, alias `cloudflare:workers` to a constructor shim, or use `@cl
 | `getWorkflowStub` | Typed workflow client: `create`, `get`, `createBatch`. |
 | `handlers` | Types a Worker default export as an `ExportedHandler`. |
 | `createTestDoCtx` | Unit-tests a Durable Object definition. |
-| `defineDynamicWorkflow`, `getDynamicWorkflowRunner`, `DynamicWorkflowBinding` | Dynamic Workflows dispatcher helpers. |
+| `defineDynamicWorkflow`, `getDynamicWorkflowRunner`, `DynamicWorkflowBinding` | Dynamic Workflows dispatcher helpers, from the optional `@cffn/cffn/dynamic-workflows` subpath. |
 
 ## Good to know
 

@@ -70,8 +70,9 @@ functional `run(event, step)` matches the runner shape. Only the dispatcher glue
 `getDynamicWorkflowRunner(stub, exportName, options?)` removes the usual
 `getEntrypoint(...) as unknown as WorkflowRunner` cast at the Worker Loader boundary.
 
-`DynamicWorkflowBinding` and `MissingDispatcherMetadataError` are re-exported, so a dispatcher only
-depends on `@cffn/cffn`.
+`DynamicWorkflowBinding` and `MissingDispatcherMetadataError` are re-exported from
+`@cffn/cffn/dynamic-workflows`, so a dispatcher depends on `@cffn/cffn` plus the optional
+`@cloudflare/dynamic-workflows` peer.
 
 The dispatcher compiles through the official `createDynamicWorkflowEntrypoint` rather than copying
 its unwrap logic. The internal envelope format is explicitly not public; reimplementing it would
