@@ -1,75 +1,78 @@
-import { createFileRoute, useLoaderData } from "@tanstack/react-router";
+import {
+    useMutation,
+    useQuery,
+    useQueryClient,
+    useSuspenseQuery,
+} from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
-import {
-    incrementCounter,
-    readCounter,
-    readOrder,
-    startOrder,
-} from "../functions.ts";
-
-interface OrderView {
-    readonly id: string;
-    readonly status: string;
-    readonly receipt: string | null;
-}
+import { incrementCounter, startOrder } from "../functions.ts";
+import { counterQuery, orderQuery } from "../queries.ts";
 
 const Home = () => {
-    const initialCounter = useLoaderData({ from: "/" });
-    const [counter, setCounter] = useState(initialCounter);
-    const [order, setOrder] = useState<OrderView | null>(null);
+    const queryClient = useQueryClient();
+    const { data: counter } = useSuspenseQuery(counterQuery);
+    const [orderId, setOrderId] = useState<string | null>(null);
     const [amount, setAmount] = useState("10");
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
 
-    const run = async (action: () => Promise<void>) => {
-        setBusy(true);
-        setError(null);
+    const order = useQuery({
+        ...orderQuery(orderId ?? ""),
+        enabled: orderId !== null,
+    });
 
-        try {
-            await action();
-        } catch (error_) {
-            setError(
-                error_ instanceof Error ? error_.message : "Request failed"
-            );
-        }
-
-        setBusy(false);
-    };
-
-    const increment = async (by: number) => {
-        await run(async () => {
-            setCounter(await incrementCounter({ data: by }));
-        });
-    };
-
-    const start = async () => {
-        await run(async () => {
-            const result = await startOrder({ data: Number(amount) });
-
-            setOrder({
-                id: result.id,
-                status: result.status,
-                receipt: result.output?.receipt ?? null,
+    const increment = useMutation({
+        mutationFn: async (by: number) => await incrementCounter({ data: by }),
+        scope: { id: "counter" },
+        onMutate: async (by) => {
+            await queryClient.cancelQueries({
+                queryKey: counterQuery.queryKey,
             });
-        });
-    };
 
-    const refresh = async () => {
-        if (order === null) {
-            return;
-        }
+            const previous = queryClient.getQueryData(counterQuery.queryKey);
 
-        await run(async () => {
-            const result = await readOrder({ data: order.id });
+            if (previous !== undefined) {
+                queryClient.setQueryData(counterQuery.queryKey, {
+                    hits: previous.hits + by,
+                    total: previous.total + by,
+                });
+            }
 
-            setOrder({
-                id: result.id,
-                status: result.status,
-                receipt: result.output?.receipt ?? null,
-            });
-        });
-    };
+            return { previous };
+        },
+        onError: (_error, _by, context) => {
+            if (context?.previous !== undefined) {
+                queryClient.setQueryData(
+                    counterQuery.queryKey,
+                    context.previous
+                );
+            }
+        },
+        onSuccess: (data) => {
+            queryClient.setQueryData(counterQuery.queryKey, data);
+        },
+    });
+
+    const start = useMutation({
+        mutationFn: async () => await startOrder({ data: Number(amount) }),
+        onSuccess: (data) => {
+            queryClient.setQueryData(orderQuery(data.id).queryKey, data);
+            setOrderId(data.id);
+        },
+    });
+
+    let orderText = "No order yet.";
+
+    if (start.isPending) {
+        orderText = "Starting...";
+    } else if (orderId !== null) {
+        orderText =
+            order.data === undefined
+                ? "Loading status..."
+                : `${order.data.status} · ${order.data.output?.receipt ?? "no output"}`;
+    }
+
+    const error = increment.error ?? start.error ?? order.error;
 
     return (
         <main>
@@ -82,23 +85,23 @@ const Home = () => {
             <div>
                 <section>
                     <h2>Durable Object</h2>
-                    <p>
+                    <p aria-live="polite">
                         hits {counter.hits} · total {counter.total}
                     </p>
                     <div>
                         <button
-                            disabled={busy}
+                            aria-busy={increment.isPending}
                             onClick={() => {
-                                void increment(1);
+                                increment.mutate(1);
                             }}
                             type="button"
                         >
                             +1
                         </button>
                         <button
-                            disabled={busy}
+                            aria-busy={increment.isPending}
                             onClick={() => {
-                                void increment(5);
+                                increment.mutate(5);
                             }}
                             type="button"
                         >
@@ -120,38 +123,29 @@ const Home = () => {
                             value={amount}
                         />
                         <button
-                            disabled={busy}
+                            disabled={start.isPending}
                             onClick={() => {
-                                void start();
+                                start.mutate();
                             }}
                             type="button"
                         >
-                            Start order
+                            {start.isPending ? "Starting..." : "Start order"}
                         </button>
                     </div>
-                    <p>
-                        {order === null
-                            ? "No order yet."
-                            : `${order.status} · ${order.receipt ?? "no output"}`}
-                    </p>
-                    <button
-                        disabled={busy || order === null}
-                        onClick={() => {
-                            void refresh();
-                        }}
-                        type="button"
-                    >
-                        Refresh status
-                    </button>
+                    <p aria-live="polite">{orderText}</p>
                 </section>
             </div>
 
-            {error === null ? null : <p role="alert">{error}</p>}
+            {error === null ? null : <p role="alert">{error.message}</p>}
         </main>
     );
 };
 
 export const Route = createFileRoute("/")({
-    loader: async () => await readCounter(),
+    loader: async ({ context }) =>
+        await context.queryClient.query({
+            ...counterQuery,
+            staleTime: "static",
+        }),
     component: Home,
 });

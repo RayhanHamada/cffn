@@ -1,5 +1,6 @@
+import type { QueryClient } from "@tanstack/react-query";
 import {
-    createRootRoute,
+    createRootRouteWithContext,
     HeadContent,
     Outlet,
     Scripts,
@@ -19,7 +20,9 @@ const RootComponent = () => (
     </html>
 );
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{
+    readonly queryClient: QueryClient;
+}>()({
     head: () => ({
         meta: [
             { charSet: "utf-8" },
