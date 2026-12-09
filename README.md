@@ -5,12 +5,20 @@
 [![npm downloads](https://img.shields.io/npm/dm/%40cffn%2Fcffn)](https://www.npmjs.com/package/@cffn/cffn)
 [![license](https://img.shields.io/npm/l/%40cffn%2Fcffn)](https://www.npmjs.com/package/@cffn/cffn)
 
-A small, functional API over Cloudflare Workers, Durable Objects, and Workflows, inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typescript) — a library for stateful actors on any platform.
+**Cloudflare state, without the class ceremony.**
 
-[Full Documentation](https://cffn.rayhanhamada.workers.dev/)
+A small, functional API over Workers, Durable Objects, and Workflows, inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typescript). Describe state and behavior in plain objects, and get typed RPC, per-instance vars, lifecycle hooks, and a test harness. Everything compiles to real `DurableObject`, `WorkflowEntrypoint`, and `ExportedHandler` classes.
+
+[**Documentation**](https://cffn.rayhanhamada.workers.dev/) · [API reference](packages/cffn/README.md) · [Examples](examples/) · [Agent skills](skills/README.md)
+
+```bash
+npm install @cffn/cffn
+```
+
+## Durable Objects
 
 ```ts
-import { defineDurableObject, defineWorkflow } from "@cffn/cffn";
+import { defineDurableObject, getDoStub } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
@@ -22,6 +30,18 @@ export const Counter = defineDurableObject({
         },
     },
 });
+
+// After binding `Counter` as the `COUNTER` Durable Object namespace:
+const counter = getDoStub(Counter, env.COUNTER, "global");
+const hits = await counter.increment(1); // number
+```
+
+`Counter` is a real `DurableObject<Env>` subclass — export it and declare the binding like any Durable Object. Inside a definition, `ctx` is the instance's [`DoContext`](packages/cffn/README.md), not the Worker's `ExecutionContext`. `getDoStub` removes `ctx` from every method and types the rest.
+
+## Workflows
+
+```ts
+import { defineWorkflow, getWorkflowStub } from "@cffn/cffn";
 
 export interface OrderParams {
     readonly orderId: string;
@@ -36,40 +56,34 @@ export const OrderWorkflow = defineWorkflow<Env, OrderParams>()({
         return { receipt: await wf.steps.charge(wf.params.amount) };
     },
 });
-```
 
-Both compile to real Workers classes: `Counter` is a `DurableObject<Env>` subclass and `OrderWorkflow` is a `WorkflowEntrypoint<Env, Params>` subclass. Export them from the Worker and declare them as a Durable Object and Workflow binding.
-
-Inside a definition, `ctx` is the current Durable Object's context (`DoContext`), not the Workers `ExecutionContext` a Worker entrypoint receives as its own `ctx`.
-
-## Clients
-
-```ts
-import { getDoStub, getWorkflowStub, handlers } from "@cffn/cffn";
-
-export default handlers({
-    async fetch(_request, env) {
-        const counter = getDoStub(Counter, env.COUNTER, "global");
-        const hits = await counter.increment(1);
-
-        const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
-
-        const instance = await orders.create({
-            params: { orderId: "order-1", amount: 25 },
-        });
-
-        const { status, output } = await instance.status();
-
-        return Response.json({ hits, status, output });
-    },
+const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+const instance = await orders.create({
+    params: { orderId: "order-1", amount: 25 },
 });
+const { status, output } = await instance.status();
 ```
 
-`handlers` types a functional Worker definition as an `ExportedHandler`, keeping native argument positions. `getDoStub` exposes each method with the definition's `ctx` removed. `getWorkflowStub` checks `create` params and types `status().output`.
+`OrderWorkflow` compiles to a `WorkflowEntrypoint<Env, OrderParams>` subclass. `getWorkflowStub` checks `create` params and types `status().output`.
 
-Requires compatibility date `2024-04-03` or later for RPC, and `"types": ["@cloudflare/workers-types"]` wherever `cloudflare:workers` is imported.
+## What you get
 
-Full API: [`packages/cffn/README.md`](packages/cffn/README.md). Runnable Workers: [`examples/playground`](examples/playground/README.md) (plain Worker) and [`examples/playground-tstart`](examples/playground-tstart/README.md) (TanStack Start).
+- `defineDurableObject` — methods become typed RPC, with per-instance `vars` and every lifecycle hook.
+- `defineWorkflow` — steps, params, retries, and status output, typed end to end.
+- `handlers` — types a Worker default export as an `ExportedHandler` while keeping native argument positions.
+- `createTestDoCtx` — unit-test definitions without starting workerd.
+
+## Requirements
+
+- Compatibility date `2024-04-03` or later for JavaScript-native RPC.
+- `"types": ["@cloudflare/workers-types"]` wherever `cloudflare:workers` is imported.
+
+## Where to next
+
+- **[Full documentation](https://cffn.rayhanhamada.workers.dev/)** — guides and every API.
+- **[API reference](packages/cffn/README.md)** — the complete package surface.
+- **[Playground](examples/playground/README.md)** — a runnable plain Worker.
+- **[TanStack Start playground](examples/playground-tstart/README.md)** — cffn inside a full-stack app.
 
 ## Agent skills
 
@@ -97,35 +111,3 @@ bun run ready  # build, check, skills, test: the same gate CI runs
 Package-level scripts work too, for example `vp run @cffn/cffn#test` or `vp run playground#dev`.
 
 `apps/docs` is a Fumadocs site on TanStack Start, built and served on Cloudflare Workers by the Cloudflare Vite plugin. Run it with `vp run docs#dev` (port 3000) and deploy with `vp run docs#deploy`.
-
-## CI
-
-`.github/workflows/ci.yml` runs build → check → test on `main` pushes, every pull request, and manual dispatch, with `voidzero-dev/setup-vp` installing Vite+ and Node.js 24. The steps pass `--no-cache`: a cached rebuild can skip `cffn/dist` and `.cloudflare/types`, which the next step reads.
-
-`.github/workflows/release.yml` deploys `apps/docs` to production only when that run publishes a new `@cffn/cffn` version, i.e. when the **Version Packages** PR merges (manual dispatches on `main` also deploy). `apps/docs` and `skills/` edits therefore go live with the next release rather than on their own. `.github/workflows/docs-preview.yml` deploys a Cloudflare preview for every other branch. Both skip the deploy when the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets are not set.
-
-## Releasing
-
-Publishing uses [Changesets](https://changesets.dev). `packages/cffn` publishes as `@cffn/cffn`; `apps/*` and `examples/*` are private and are never versioned.
-
-1. `vp exec changeset` in the branch that changes `@cffn/cffn`, and commit the generated `.changeset/*.md` file.
-2. On `main`, `.github/workflows/release.yml` opens or updates a **Version Packages** PR with the bump and `CHANGELOG.md` entry.
-3. Merge that PR to release: the action publishes any version missing from the registry, pushes the `@cffn/cffn@x.y.z` tag, and creates the GitHub release.
-
-Publishing authenticates in one of two ways:
-
-- **Trusted publishing (recommended).** On npmjs.com → `@cffn/cffn` → Settings → Trusted publishing, add a GitHub Actions publisher for repository `RayhanHamada/cffn`, workflow `release.yml`, with **`npm publish` allowed** (not just stage). No secret is needed: npm exchanges the workflow's OIDC token for a short-lived credential and attaches provenance automatically. Trust can only be registered once the package exists, so the first version needs a one-off interactive publish:
-
-    ```bash
-    cd packages/cffn
-    NPM_CONFIG_FORCE=true npm publish --access public --tag latest
-    ```
-
-    `NPM_CONFIG_FORCE` is required for the reason described at the end of this section. `bun publish --access public --tag latest` also works and needs no override, but it does not build `dist` first, so run `vp run @cffn/cffn#build` beforehand. Answer the 2FA prompt npm prints (or run `npm login` first).
-- **`NPM_TOKEN`.** The token must be a granular access token created with **Bypass 2FA** enabled; any other token is rejected with `EOTP`/`E401`, and GitHub Actions cannot answer a one-time password. This path is deprecated: npm removes direct publishing with bypass-2FA tokens in January 2027.
-
-The npm scope `@cffn` must exist as an npm organization (or user) that owns the package before the first publish. Create it once on npmjs.com under the publishing account, then `npm publish` from `packages/cffn` resolves `@cffn/cffn` inside it.
-
-When neither is configured, the workflow still opens Version Packages PRs, and merging one neither publishes nor fails — the release resumes once authentication is available.
-
-`NPM_CONFIG_FORCE` is set on the release step: `changeset publish` shells out to `npm`, and the root `devEngines.packageManager` pins Bun, which npm refuses to satisfy (`EBADDEVENGINES`). Changesets still checks the registry first, so already-published versions are never republished.
