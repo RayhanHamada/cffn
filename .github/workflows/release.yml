@@ -67,3 +67,31 @@ jobs:
                   publish-script: ${{ env.NPM_TOKEN != '' && 'vp exec changeset publish' || '' }}
                   commit-message: "chore(release): version packages"
                   pr-title: "chore(release): version packages"
+
+    docs:
+        name: Deploy production docs
+        # Production docs only from main, including manual dispatches.
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: voidzero-dev/setup-vp@v1.22.0
+              with:
+                  node-version: "24"
+                  cache: true
+
+            - name: Deploy
+              env:
+                  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+              run: |
+                  if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+                    echo "CLOUDFLARE_API_TOKEN is not set; skipping deploy."
+                    exit 0
+                  fi
+                  # `vp run` executes tasks in a clean environment, so the
+                  # Cloudflare credentials would not reach `cf`. `vp exec`
+                  # passes the step environment through.
+                  vp exec --filter docs --fail-if-no-match -- cf deploy

@@ -1,24 +1,26 @@
-name: Deploy docs
+name: Docs preview
 
 on:
     push:
-        branches: [main]
+        branches-ignore: [main]
         paths:
             - "apps/docs/**"
             - "skills/**"
-            - ".github/workflows/deploy-docs.yml"
+            - ".github/workflows/docs-preview.yml"
     workflow_dispatch:
 
 concurrency:
-    group: deploy-docs
+    group: docs-preview-${{ github.ref }}
     cancel-in-progress: true
 
 permissions:
     contents: read
 
 jobs:
-    deploy:
-        name: Deploy to Cloudflare Workers
+    preview:
+        name: Deploy preview to Cloudflare Workers
+        # Previews are for non-main branches only; workflow_dispatch can target main or tags.
+        if: github.ref_type == 'branch' && github.ref != 'refs/heads/main'
         runs-on: ubuntu-latest
         timeout-minutes: 20
         steps:
@@ -29,7 +31,7 @@ jobs:
                   node-version: "24"
                   cache: true
 
-            - name: Deploy
+            - name: Deploy preview
               env:
                   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -41,4 +43,4 @@ jobs:
                   # `vp run` executes tasks in a clean environment, so the
                   # Cloudflare credentials would not reach `cf`. `vp exec`
                   # passes the step environment through.
-                  vp exec --filter docs --fail-if-no-match -- cf deploy
+                  vp exec --filter docs --fail-if-no-match -- cf previews deploy
