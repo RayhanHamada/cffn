@@ -1,5 +1,11 @@
 # @cffn/cffn
 
+## 0.2.1
+
+### Patch Changes
+
+- [#22](https://github.com/RayhanHamada/cffn/pull/22) [`95c124c`](https://github.com/RayhanHamada/cffn/commit/95c124ceffb06d03ca654ec3f0068c2f511d29ec) Thanks [@RayhanHamada](https://github.com/RayhanHamada)! - Simplify the package README to the essentials: install, Durable Object and Workflow quick starts, testing, an API map, and links to the full documentation.
+
 ## 0.2.0
 
 ### Minor Changes
