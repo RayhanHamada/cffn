@@ -13,6 +13,7 @@ const cloudflareWorkersShim = fileURLToPath(
 
 export default defineConfig({
     pack: {
+        entry: ["src/index.ts", "src/dynamic-workflows.ts"],
         deps: {
             neverBundle: ["cloudflare:workers"],
             resolveDepSubpath: true,

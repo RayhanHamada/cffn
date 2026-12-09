@@ -7,6 +7,16 @@ Dynamic Workflows run different workflow code per tenant, request, or agent from
 
 You still write the workflow itself with `defineWorkflow`. The dispatcher only decides which loaded module provides the runner.
 
+## Install
+
+`@cloudflare/dynamic-workflows` is an optional peer dependency. Install it only in Workers that dispatch Dynamic Workflows:
+
+```bash
+npm install @cffn/cffn @cloudflare/dynamic-workflows
+```
+
+The dispatcher helpers live on the `@cffn/cffn/dynamic-workflows` subpath. Everything else stays on `@cffn/cffn`.
+
 ## Model
 
 Three pieces cooperate:
@@ -20,12 +30,12 @@ The Workflows engine persists steps, sleeps, waits, retries, and replay results 
 ## Dispatcher definition
 
 ```ts title="src/index.ts"
+import { handlers } from "@cffn/cffn";
 import {
     defineDynamicWorkflow,
     DynamicWorkflowBinding,
     getDynamicWorkflowRunner,
-    handlers,
-} from "@cffn/cffn";
+} from "@cffn/cffn/dynamic-workflows";
 
 // Required: the runtime must find this exact export on the dispatcher module.
 export { DynamicWorkflowBinding };
@@ -180,4 +190,4 @@ The playground Worker runs this end to end in workerd: `src/dynamic-workflow.ts`
 - **The wrapped binding forwards `create`, `createBatch`, and `get`.** Use the dispatcher's raw `env.WORKFLOWS` for `deleteBatch`. The wrapper also only supports the array form of `createBatch`.
 - **Replays reload tenant code.** `load` runs again after hibernation or a restart. Loading must be deterministic for the metadata, and tenant side effects outside steps still re-run.
 - **At least one step.** The engine requires an executed step, exactly as for a static workflow.
-- **Export the binding class.** Without `export { DynamicWorkflowBinding } from "@cffn/cffn"` in the dispatcher module, `bind()` throws with a cffn-specific hint.
+- **Export the binding class.** Without `export { DynamicWorkflowBinding } from "@cffn/cffn/dynamic-workflows"` in the dispatcher module, `bind()` throws with a cffn-specific hint.

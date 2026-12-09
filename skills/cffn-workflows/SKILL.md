@@ -129,7 +129,7 @@ Rollback handlers run in reverse step-start order when the instance fails or is 
 
 ## Dynamic workflows
 
-Dynamic Workflows load tenant code at run time. The tenant half is a normal `defineWorkflow`; the dispatcher half is `defineDynamicWorkflow`.
+Dynamic Workflows load tenant code at run time. The tenant half is a normal `defineWorkflow`; the dispatcher half is `defineDynamicWorkflow`. They are opt-in: install `@cloudflare/dynamic-workflows` and import from the subpath.
 
 ```ts
 // dispatcher module
@@ -137,7 +137,7 @@ import {
     defineDynamicWorkflow,
     DynamicWorkflowBinding,
     getDynamicWorkflowRunner,
-} from "@cffn/cffn";
+} from "@cffn/cffn/dynamic-workflows";
 
 // Required by the runtime's binding lookup.
 export { DynamicWorkflowBinding };

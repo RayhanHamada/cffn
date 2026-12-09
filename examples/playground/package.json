@@ -13,6 +13,7 @@
     },
     "devDependencies": {
         "@cffn/cffn": "workspace:*",
+        "@cloudflare/dynamic-workflows": "^0.1.1",
         "@cloudflare/vite-plugin": "^2.0.0-rc.0",
         "@cloudflare/vitest-plugin": "^1.8.3",
         "@cloudflare/workers-types": "latest",

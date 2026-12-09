@@ -222,7 +222,7 @@ const compileDynamicWorkflow = <Env, Metadata extends object, Output>(
             });
         } catch (error) {
             throw new Error(
-                'cffn: DynamicWorkflowBinding is not registered on `cloudflare:workers` exports. Add `export { DynamicWorkflowBinding } from "@cffn/cffn";` to the dispatcher module.',
+                'cffn: DynamicWorkflowBinding is not registered on `cloudflare:workers` exports. Add `export { DynamicWorkflowBinding } from "@cffn/cffn/dynamic-workflows";` to the dispatcher module.',
                 { cause: error }
             );
         }
