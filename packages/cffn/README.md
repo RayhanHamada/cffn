@@ -23,12 +23,7 @@ Requires a compatibility date on or after `2024-04-03`. Workers projects must in
 ## Durable Objects
 
 ```ts
-import { defineDurableObject, getDoStub, type DoContext } from "@cffn/cffn";
-
-interface Env {
-    readonly COUNTER: DurableObjectNamespace;
-    readonly GREETING: string;
-}
+import { defineDurableObject, getDoStub } from "@cffn/cffn";
 
 interface CounterVars {
     hits: number;
@@ -37,7 +32,7 @@ interface CounterVars {
 export const Counter = defineDurableObject({
     vars: { hits: 0 } satisfies CounterVars,
 
-    init: (ctx: DoContext<Env, CounterVars>) => {
+    init: (ctx) => {
         ctx.vars.hits = 0;
     },
 
@@ -52,7 +47,6 @@ export const Counter = defineDurableObject({
                 (await ctx.storage.get<number>("persisted-hits")) ?? 0;
 
             return {
-                greeting: ctx.env.GREETING,
                 hits: ctx.vars.hits,
                 persistedHits,
                 id: ctx.id.toString(),
@@ -78,7 +72,7 @@ const counter = getDoStub(Counter, env.COUNTER, "global"); // idFromName("global
 const hits = await counter.increment(1); // number
 ```
 
-Inside a definition, `ctx` is a `DoContext` (`ctx`, `env`, `id`, `storage`, `vars`), not the Worker's `ExecutionContext`. `getDoStub` injects it and types the remaining arguments and result. The target can be a name, a `DurableObjectId`, `{ newUniqueId: {} }`, or `{ idFromString: string }`.
+Inside a definition, `ctx` is a `DoContext` (`ctx`, `env`, `id`, `storage`, `vars`), not the Worker's `ExecutionContext`. `Env` defaults to the generated `Cloudflare.Env`; annotate a handler context to pin a hand-written environment. `getDoStub` injects `ctx` and types the remaining arguments and result. The target can be a name, a `DurableObjectId`, `{ newUniqueId: {} }`, or `{ idFromString: string }`.
 
 ### `vars`
 
@@ -96,7 +90,7 @@ export interface OrderParams {
     readonly amount: number;
 }
 
-export const OrderWorkflow = defineWorkflow<Env, OrderParams>()({
+export const OrderWorkflow = defineWorkflow<Cloudflare.Env, OrderParams>()({
     steps: {
         charge: (wf, amount: number) =>
             `receipt:${wf.params.orderId}:${amount}`,
@@ -114,7 +108,7 @@ const instance = await orders.create({
 const { output } = await instance.status(); // typed output
 ```
 
-`OrderWorkflow` compiles to a `WorkflowEntrypoint<Env, OrderParams>` subclass. The curried `defineWorkflow<Env, Params>()(definition)` form fixes `Env` and `Params` before the definition is checked; the direct form infers them.
+`OrderWorkflow` compiles to a `WorkflowEntrypoint<Cloudflare.Env, OrderParams>` subclass. The curried `defineWorkflow<Env, Params>()(definition)` form fixes `Env` and `Params` before the definition is checked; the direct form infers them and defaults `Env` to `Cloudflare.Env`.
 
 Steps accept `retries`, `timeout`, `sensitive`, and `rollback`. `run` receives the native `event` and `step` objects. Lifecycle hooks are `init`/`setup`, `onStart`, `onComplete`, and `onError`.
 
@@ -137,9 +131,7 @@ export default handlers({
 ```ts
 import { createTestDoCtx } from "@cffn/cffn";
 
-const test = createTestDoCtx(Counter, {
-    env: { COUNTER: {} as DurableObjectNamespace, GREETING: "hello" },
-});
+const test = createTestDoCtx(Counter);
 
 await expect(test.call("increment", 2)).resolves.toBe(2);
 expect(test.vars.hits).toBe(2);
