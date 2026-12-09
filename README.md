@@ -1,8 +1,13 @@
-# cffn
+# cffn (cloudflare functional)
 
 [![CI](https://github.com/RayhanHamada/cffn/actions/workflows/ci.yml/badge.svg)](https://github.com/RayhanHamada/cffn/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/%40cffn%2Fcffn?label=npm)](https://www.npmjs.com/package/@cffn/cffn)
+[![npm downloads](https://img.shields.io/npm/dm/%40cffn%2Fcffn)](https://www.npmjs.com/package/@cffn/cffn)
+[![license](https://img.shields.io/npm/l/%40cffn%2Fcffn)](https://www.npmjs.com/package/@cffn/cffn)
 
 A small, functional API over Cloudflare Workers, Durable Objects, and Workflows, inspired by [RivetKit](https://github.com/rivet-dev/rivet/tree/main/rivetkit-typescript) — a library for stateful actors on any platform.
+
+[Full Documentation](https://cffn.rayhanhamada.workers.dev/)
 
 ```ts
 import { defineDurableObject, defineWorkflow } from "@cffn/cffn";
