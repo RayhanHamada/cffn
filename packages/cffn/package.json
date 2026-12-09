@@ -42,7 +42,7 @@
         "@cloudflare/dynamic-workflows": "^0.1.1",
         "@cloudflare/workers-types": "latest",
         "@types/node": "^26.6.5",
-        "typescript": "^7.0.2",
+        "typescript": "^7.1.1-rc",
         "vite-plus": "catalog:"
     },
     "peerDependencies": {
