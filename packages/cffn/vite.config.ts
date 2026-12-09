@@ -23,5 +23,10 @@ export default defineConfig({
         alias: {
             "cloudflare:workers": cloudflareWorkersShim,
         },
+        server: {
+            deps: {
+                inline: ["@cloudflare/dynamic-workflows"],
+            },
+        },
     },
 });

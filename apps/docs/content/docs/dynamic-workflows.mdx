@@ -1,0 +1,160 @@
+---
+title: Dynamic workflows
+description: Route durable Workflow execution into per-tenant code loaded with Worker Loader.
+---
+
+Dynamic Workflows run different workflow code per tenant, request, or agent from one dispatcher Worker. Cloudflare's [`@cloudflare/dynamic-workflows`](https://developers.cloudflare.com/dynamic-workers/usage/dynamic-workflows/) carries the routing metadata; cffn compiles the dispatcher definition and types both halves.
+
+You still write the workflow itself with `defineWorkflow`. The dispatcher only decides which loaded module provides the runner.
+
+## Model
+
+Three pieces cooperate:
+
+1. **Dispatcher Worker** — exports one `WorkflowEntrypoint` class. On every `run()`, it asks a loader for the tenant's runner.
+2. **Dynamic Worker** — per-tenant code compiled at run time by Worker Loader. It uses a normal `defineWorkflow` class and creates instances through a wrapped binding.
+3. **Wrapped binding** — `dispatcher.bind(metadata)` tags every `create()` with routing metadata so the dispatcher can reload the same tenant on replay.
+
+The Workflows engine persists steps, sleeps, waits, retries, and replay results exactly as it does for a static workflow.
+
+## Dispatcher definition
+
+```ts title="src/index.ts"
+import {
+    defineDynamicWorkflow,
+    DynamicWorkflowBinding,
+    getDynamicWorkflowRunner,
+    handlers,
+} from "@cffn/cffn";
+
+// Required: the runtime must find this exact export on the dispatcher module.
+export { DynamicWorkflowBinding };
+
+interface Env {
+    readonly LOADER: WorkerLoader;
+    readonly WORKFLOWS: Workflow;
+}
+
+interface TenantMetadata {
+    readonly tenantId: string;
+}
+
+export const Tenants = defineDynamicWorkflow<Env, TenantMetadata>()({
+    load: async ({ env, metadata }) => {
+        const stub = loadTenant(env, metadata);
+
+        return getDynamicWorkflowRunner(stub, "TenantWorkflow");
+    },
+});
+
+export const DynamicWorkflow = Tenants.entrypoint;
+
+const loadTenant = (env: Env, metadata: TenantMetadata) =>
+    env.LOADER.get(metadata.tenantId, async () => ({
+        compatibilityDate: "2026-12-09",
+        mainModule: "index.js",
+        modules: {
+            "index.js": await fetchTenantCode(env, metadata.tenantId),
+        },
+        env: {
+            // Every create() through this binding is tagged with the metadata.
+            WORKFLOWS: Tenants.bind(metadata),
+        },
+        globalOutbound: null,
+    }));
+
+export default handlers({
+    fetch(request, env) {
+        const tenantId = request.headers.get("x-tenant-id");
+
+        if (tenantId === null) {
+            return new Response("missing x-tenant-id", { status: 400 });
+        }
+
+        const metadata = { tenantId };
+
+        return loadTenant(env, metadata).getEntrypoint().fetch(request);
+    },
+});
+```
+
+`load` runs once per `run()` call, including every replay, and must return the same runner for the same metadata. `fetchTenantCode` is your loader: fetch a module string, read it from R2, or build it.
+
+`defineDynamicWorkflow(definition)` and `defineDynamicWorkflow<Env, Metadata>()(definition)` are equivalent; the curried form pins the environment and metadata before the loader is checked. `bindingName` defaults to `"WORKFLOWS"` and can be overridden per definition or per `bind(metadata, { bindingName })` call.
+
+## Tenant code
+
+The loaded module uses the same functional API as a static workflow.
+
+```ts title="tenant module"
+import { defineWorkflow, getWorkflowStub } from "@cffn/cffn";
+
+interface Env {
+    readonly WORKFLOWS: Workflow<OrderParams>;
+}
+
+export interface OrderParams {
+    readonly orderId: string;
+}
+
+export const TenantWorkflow = defineWorkflow<Env, OrderParams>()({
+    steps: {
+        charge: (_wf, orderId: string) => `receipt:${orderId}`,
+    },
+    async run(wf) {
+        return { receipt: await wf.steps.charge(wf.params.orderId) };
+    },
+});
+
+export default {
+    async fetch(request: Request, env: Env) {
+        const orders = getWorkflowStub(TenantWorkflow, env.WORKFLOWS);
+        const instance = await orders.create({
+            params: await request.json<OrderParams>(),
+        });
+
+        // On this side of the RPC boundary, `id` is an RpcPromise.
+        return Response.json({ id: await instance.id });
+    },
+};
+```
+
+The tenant never sees the metadata envelope: `wf.params` is the payload passed to `create()`, and `context.status().output` is typed from `TenantWorkflow`.
+
+## Worker configuration
+
+Declare the dispatcher class as a Workflow export and keep the matching binding on the dispatcher's own env. The binding points back at the dispatcher; the library reads it from `this.env[bindingName]`.
+
+```ts title="cloudflare.config.ts"
+import { bindings, defineConfig, exports } from "cf/config";
+
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+export default defineConfig({
+    worker: {
+        name: "tenant-workflows",
+        entrypoint,
+        compatibilityDate: "2026-12-09",
+        exports: {
+            DynamicWorkflow: exports.workflow({ name: "dynamic-workflow" }),
+        },
+        env: {
+            LOADER: bindings.workerLoader(),
+            WORKFLOWS: bindings.workflow({
+                name: "dynamic-workflow",
+                worker: "tenant-workflows",
+                exportName: "DynamicWorkflow",
+            }),
+        },
+    },
+});
+```
+
+## Edge cases
+
+- **Metadata is persisted, not private.** The engine stores the envelope in the instance payload; tenant code can read it back with `status()`. Put routing keys there, never secrets or authorization decisions.
+- **`wf.workflowName` is not forwarded.** The inner event carries `payload`, `timestamp`, and `instanceId`. Use `wf.instanceId` and the bound metadata when the tenant needs identity.
+- **The wrapped binding forwards `create`, `createBatch`, and `get`.** Use the dispatcher's raw `env.WORKFLOWS` for `deleteBatch`. The wrapper also only supports the array form of `createBatch`.
+- **Replays reload tenant code.** `load` runs again after hibernation or a restart. Loading must be deterministic for the metadata, and tenant side effects outside steps still re-run.
+- **At least one step.** The engine requires an executed step, exactly as for a static workflow.
+- **Export the binding class.** Without `export { DynamicWorkflowBinding } from "@cffn/cffn"` in the dispatcher module, `bind()` throws with a cffn-specific hint.
