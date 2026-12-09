@@ -69,7 +69,7 @@ export default handlers({
 
 Requires compatibility date `2024-04-03` or later for RPC, and `"types": ["@cloudflare/workers-types"]` wherever `cloudflare:workers` is imported.
 
-Full API: [`packages/cffn/README.md`](packages/cffn/README.md). Runnable Worker: [`examples/playground/README.md`](examples/playground/README.md).
+Full API: [`packages/cffn/README.md`](packages/cffn/README.md). Runnable Workers: [`examples/playground`](examples/playground/README.md) (plain Worker) and [`examples/playground-tstart`](examples/playground-tstart/README.md) (TanStack Start).
 
 ## Agent skills
 
