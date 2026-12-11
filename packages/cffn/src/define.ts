@@ -14,16 +14,16 @@ import {
  *
  * This is not the Workers `ExecutionContext`: that object is the `ctx` a
  * Worker entrypoint receives. A handler's `ctx` is this interface, and the
- * raw Cloudflare state it wraps is `ctx.ctx`.
+ * raw Cloudflare state it wraps is `ctx.state`.
  */
 export interface DoContext<Env, Vars> {
     /**
      * The underlying Cloudflare `DurableObjectState`.
      *
-     * Named `ctx.ctx` inside a handler because the handler argument is itself
-     * called `ctx`.
+     * Named `ctx.state` inside a handler because the handler argument is
+     * itself called `ctx`.
      */
-    readonly ctx: DurableObjectState;
+    readonly state: DurableObjectState;
     /** The Worker environment bindings for this instance. */
     readonly env: Env;
     /** The Durable Object ID (`ctx.id`). */
@@ -287,7 +287,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
             const vars = resolveVars(varsSource, ctx, env);
 
             const context: DoContext<Env, Vars> = {
-                ctx,
+                state: ctx,
                 env,
                 id: ctx.id,
                 storage: ctx.storage,

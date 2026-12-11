@@ -72,7 +72,7 @@ const counter = getDoStub(Counter, env.COUNTER, "global"); // idFromName("global
 const hits = await counter.increment(1); // number
 ```
 
-`ctx` is a `DoContext` (`ctx`, `env`, `id`, `storage`, `vars`), not the Worker's `ExecutionContext`. `Env` defaults to `Cloudflare.Env`. Targets: a name, a `DurableObjectId`, `{ newUniqueId: {} }`, or `{ idFromString: string }`.
+`ctx` is a `DoContext` (`state`, `env`, `id`, `storage`, `vars`), not the Worker's `ExecutionContext`. `state` is the raw Cloudflare `DurableObjectState`. `Env` defaults to `Cloudflare.Env`. Targets: a name, a `DurableObjectId`, `{ newUniqueId: {} }`, or `{ idFromString: string }`.
 
 ### `vars`
 
@@ -143,7 +143,7 @@ await expect(test.call("increment", 2)).resolves.toBe(2);
 expect(test.vars.hits).toBe(2);
 ```
 
-`createTestDoCtx` runs a definition without workerd, with in-memory storage and a mock `blockConcurrencyWhile`. Exposes `ctx`, `env`, `vars`, `ready`, `call`, `alarm`, `fetch`, `connect`, and the `websocket` handlers.
+`createTestDoCtx` runs a definition without workerd, with in-memory storage and a mock `blockConcurrencyWhile`. Exposes `ctx` (with the mock `DurableObjectState` at `ctx.state`), `env`, `vars`, `ready`, `call`, `alarm`, `fetch`, `connect`, and the `websocket` handlers.
 
 Under Node/Vitest, alias `cloudflare:workers` to a constructor shim, or use `@cloudflare/vitest-plugin`, which resolves it natively.
 
