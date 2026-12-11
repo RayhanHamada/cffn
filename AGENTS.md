@@ -6,14 +6,6 @@ This project is using Vite+, a unified toolchain built on top of Vite, Rolldown,
 
 Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.dev/guide/.
 
-## Package Manager: pnpm only
-
-**pnpm is the only package manager in this repository, and Vite+ is the only front door.** Never invoke `npm`, `yarn`, `bun`, `npx`, `bunx`, `pnpm dlx`, `oxlint`, `oxfmt`, `ultracite`, or `tsc` directly, and never create another lockfile. The pnpm version is pinned in `package.json` (`devEngines.packageManager`) and `pnpm-lock.yaml` is the only lockfile.
-
-- Install, add, and remove dependencies with `vp install`, `vp add <pkg>`, and `vp remove <pkg>`.
-- Format, lint, and type check with `vp check`; apply every safe fix with `vp check --fix`.
-- Run a script with `vp run <name>` and a TypeScript/JavaScript file with `vpx <file>`.
-
 ## Built-in Commands vs Scripts
 
 `vp <name>` runs a built-in command. `vp run <name>` runs a `package.json` script or a `vite.config.ts` task. Scripts cannot overwrite built-ins, so `vp dev` and `vp run dev` may do different things. Check `package.json` and `vite.config.ts` first, and run `vp run <name>` when the project defines a script or task with that name.
