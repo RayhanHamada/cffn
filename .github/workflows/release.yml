@@ -60,7 +60,7 @@ jobs:
             #
             # `NPM_CONFIG_FORCE` is required because `changeset publish` shells out to
             # `npm info` and `npm publish`, and npm refuses to run at all here: the root
-            # `devEngines.packageManager` pins bun, which npm cannot satisfy (EBADDEVENGINES).
+            # `devEngines.packageManager` pins pnpm, which npm cannot satisfy (EBADDEVENGINES).
             # npm's own republish guards are redundant on this path: Changesets queries the
             # registry first and passes an explicit `--tag`.
             - uses: changesets/action@v2.1.2
