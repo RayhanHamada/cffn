@@ -11,10 +11,16 @@ allowBuilds:
 catalog:
     vite: npm:@voidzero-dev/vite-plus-core@8.4.0
     vite-plus: 1.9.0
+    vitest: 5.1.2
 
 # pnpm overrides. `@*` keeps each override on semver ranges while leaving
 # `catalog:` references to the catalog above.
 overrides:
     vite@*: "catalog:"
-    vitest@*: 5.1.2
+    vitest@*: "catalog:"
     zod@*: 4.6.7
+peerDependencyRules:
+    allowAny:
+        - vitest
+    allowedVersions:
+        vitest: "*"
