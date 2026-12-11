@@ -97,17 +97,18 @@ npx skills@latest add rayhanhamada/cffn
 ## Development
 
 ```bash
-vp install     # installs every workspace; Node and Bun come from the package.json pins
-bun run ready  # build, check, skills, test: the same gate CI runs
+vp install     # installs every workspace; Node and pnpm come from the package.json pins
+vp run ready   # build, check, skills, test: the same gate CI runs
 ```
 
 | Command | Description |
 | --- | --- |
-| `bun run build` | Build every workspace package, including the Worker types `vp check` reads. |
-| `bun run check` | Format, lint, and type-check. |
-| `bun run check:skills` | Lint `skills/` with [`skill-check`](https://github.com/thedaviddias/skill-check) (`--strict`). |
-| `bun run test` | Test every workspace. |
-| `bun run dev` | Run the playground with `cf dev`. |
+| `vp run build` | Build every workspace package, including the Worker types `vp check` reads. |
+| `vp check` | Format, lint, and type-check. |
+| `vp check --fix` | Format, lint, and type-check, applying every safe fix. |
+| `vp run check:skills` | Lint `skills/` with [`skill-check`](https://github.com/thedaviddias/skill-check) (`--strict`). |
+| `vp run test` | Test every workspace. |
+| `vp run dev` | Run the playground with `cf dev`. |
 
 Package-level scripts work too, for example `vp run @cffn/cffn#test` or `vp run playground#dev`.
 

@@ -11,8 +11,8 @@ One page demonstrating the three cffn pieces inside a TanStack Start app:
 ## Run
 
 ```bash
-bun install
-bun run dev
+vp install
+vp run dev
 ```
 
 Open the local URL, increment the counter, and start an order. The status and event log update automatically while the Workflow runs.
@@ -20,5 +20,5 @@ Open the local URL, increment the counter, and start an order. The status and ev
 ## Test
 
 ```bash
-bun run test
+vp run test
 ```

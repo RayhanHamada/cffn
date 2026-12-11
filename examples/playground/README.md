@@ -13,10 +13,10 @@ A minimal Worker that demonstrates `@cffn/cffn` end to end:
 ## Run
 
 ```bash
-bun install
-bun run dev       # cf dev, local Worker + Durable Objects
-bun run test      # vitest run inside workerd
-bun run check     # vp check (format, lint, typecheck)
+vp install
+vp run dev       # cf dev, local Worker + Durable Objects
+vp run test      # vitest run inside workerd
+vp run check     # vp check (format, lint, typecheck)
 ```
 
 ## HTTP routes

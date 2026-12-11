@@ -6,6 +6,14 @@ This project is using Vite+, a unified toolchain built on top of Vite, Rolldown,
 
 Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.dev/guide/.
 
+## Package Manager: pnpm only
+
+**pnpm is the only package manager in this repository, and Vite+ is the only front door.** Never invoke `npm`, `yarn`, `bun`, `npx`, `bunx`, `pnpm dlx`, `oxlint`, `oxfmt`, `ultracite`, or `tsc` directly, and never create another lockfile. The pnpm version is pinned in `package.json` (`devEngines.packageManager`) and `pnpm-lock.yaml` is the only lockfile.
+
+- Install, add, and remove dependencies with `vp install`, `vp add <pkg>`, and `vp remove <pkg>`.
+- Format, lint, and type check with `vp check`; apply every safe fix with `vp check --fix`.
+- Run a script with `vp run <name>` and a TypeScript/JavaScript file with `vpx <file>`.
+
 ## Built-in Commands vs Scripts
 
 `vp <name>` runs a built-in command. `vp run <name>` runs a `package.json` script or a `vite.config.ts` task. Scripts cannot overwrite built-ins, so `vp dev` and `vp run dev` may do different things. Check `package.json` and `vite.config.ts` first, and run `vp run <name>` when the project defines a script or task with that name.
@@ -36,9 +44,9 @@ This project uses **Ultracite**, a zero-config preset that enforces strict code 
 
 ## Quick Reference
 
-- **Format code**: `bunx ultracite fix`
-- **Check for issues**: `bunx ultracite check`
-- **Diagnose setup**: `bunx ultracite doctor`
+- **Format, lint, and type check**: `vp check`
+- **Apply fixes**: `vp check --fix`
+- **Diagnose setup**: `vp env doctor`
 
 Oxlint + Oxfmt (the underlying engine) provides robust linting and formatting. Most issues are automatically fixable.
 
@@ -160,13 +168,13 @@ Oxlint + Oxfmt will catch most mechanical issues automatically. Focus your atten
 
 ---
 
-Most formatting and common issues are automatically fixed by Oxlint + Oxfmt. Run `bunx ultracite fix` before committing to ensure compliance.
+Most formatting and common issues are automatically fixed by Oxlint + Oxfmt. Run `vp check --fix` before committing to ensure compliance.
 
 ---
 
 # CI
 
-`.github/workflows/ci.yml` runs build → `check:skills` → `vp check` → test on pushes to any branch except `main`, plus manual dispatch. Pull requests get the branch-push run, so there is no separate `pull_request` trigger. `voidzero-dev/setup-vp` installs Vite+ and Node.js 24. Every step passes `--no-cache`: a cached rebuild can skip `cffn/dist` and `.cloudflare/types`, which the next step reads. Reproduce the gate locally with `bun run ready`.
+`.github/workflows/ci.yml` runs build → `check:skills` → `vp check` → test on pushes to any branch except `main`, plus manual dispatch. Pull requests get the branch-push run, so there is no separate `pull_request` trigger. `voidzero-dev/setup-vp` installs Vite+ and Node.js 24. Every step passes `--no-cache`: a cached rebuild can skip `cffn/dist` and `.cloudflare/types`, which the next step reads. Reproduce the gate locally with `vp run ready`.
 
 `.github/workflows/release.yml` runs on `main` pushes and manual dispatch. It opens or updates the **Version Packages** PR; when that PR merges, the same run publishes any version missing from the registry. The `docs` job deploys `apps/docs` to production only for the run that published, or on a manual dispatch. `apps/docs` and `skills/` edits therefore go live with the next release rather than on their own.
 
@@ -189,11 +197,11 @@ Publishing authenticates in one of two ways:
     NPM_CONFIG_FORCE=true npm publish --access public --tag latest
     ```
 
-    `NPM_CONFIG_FORCE` is required for the reason described at the end of this section. `bun publish --access public --tag latest` also works and needs no override, but it does not build `dist` first, so run `vp run @cffn/cffn#build` beforehand. Answer the 2FA prompt npm prints (or run `npm login` first).
+    `NPM_CONFIG_FORCE` is required for the reason described at the end of this section. `pnpm publish --access public --tag latest` also works and needs no override, but it does not build `dist` first, so run `vp run @cffn/cffn#build` beforehand. Answer the 2FA prompt npm prints (or run `npm login` first).
 - **`NPM_TOKEN`.** The token must be a granular access token created with **Bypass 2FA** enabled; any other token is rejected with `EOTP`/`E401`, and GitHub Actions cannot answer a one-time password. This path is deprecated: npm removes direct publishing with bypass-2FA tokens in January 2027.
 
 The npm scope `@cffn` must exist as an npm organization (or user) that owns the package before the first publish. Create it once on npmjs.com under the publishing account, then `npm publish` from `packages/cffn` resolves `@cffn/cffn` inside it.
 
 When neither is configured, the workflow still opens Version Packages PRs, and merging one neither publishes nor fails — the release resumes once authentication is available.
 
-`NPM_CONFIG_FORCE` is set on the release step: `changeset publish` shells out to `npm`, and the root `devEngines.packageManager` pins Bun, which npm refuses to satisfy (`EBADDEVENGINES`). Changesets still checks the registry first, so already-published versions are never republished.
+`NPM_CONFIG_FORCE` is set on the release step: `changeset publish` shells out to `npm`, and the root `devEngines.packageManager` pins pnpm, which npm refuses to satisfy (`EBADDEVENGINES`). Changesets still checks the registry first, so already-published versions are never republished.
