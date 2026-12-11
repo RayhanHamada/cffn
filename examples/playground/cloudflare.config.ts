@@ -1,8 +1,13 @@
-import { bindings, defineConfig, exports } from "cf/config";
+import { bindings, exports } from "cf/config";
+import type { CloudflareConfig } from "cf/config";
 
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
-export default defineConfig({
+const defineConfigWithoutContext = <const T extends CloudflareConfig>(
+    config: T
+) => config;
+
+export default defineConfigWithoutContext({
     worker: {
         name: "playground",
         compatibilityDate: "2026-11-27",
@@ -38,4 +43,4 @@ export default defineConfig({
             GREETING: bindings.text("hello from cffn"),
         },
     },
-});
+} satisfies CloudflareConfig);
