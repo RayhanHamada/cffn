@@ -15,6 +15,14 @@ catalog:
 
 # pnpm overrides. `@*` keeps each override on semver ranges while leaving
 # `catalog:` references to the catalog above.
+minimumReleaseAgeExclude:
+    - "@cloudflare/build-output-utils@1.0.2"
+    - "@cloudflare/config@1.1.1"
+    - "@cloudflare/runtime-types@1.0.3"
+    - "@cloudflare/vite-plugin@2.0.3"
+    - cf@1.1.0
+    - miniflare@5.20261208.1
+    - "@cloudflare/vitest-plugin@1.11.3"
 overrides:
     vite@*: "catalog:"
     vitest@*: "catalog:"
@@ -24,3 +32,15 @@ peerDependencyRules:
         - vitest
     allowedVersions:
         vitest: "*"
+permissions:
+    "@tanstack/react-router":
+        skills: [migrate-from-react-router, react-router, router-query]
+    "@tanstack/react-start":
+        skills: [migrate-from-nextjs, react-start]
+    skill-check:
+        skills: true
+    ultracite:
+        skills: true
+skills:
+    dirs:
+        - .agent/skills
