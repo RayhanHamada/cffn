@@ -7,7 +7,7 @@
         "dev": "cf dev",
         "build": "cf build",
         "deploy": "cf deploy",
-        "preview": "vite preview",
+        "preview": "vp preview",
         "check": "vp check",
         "typecheck": "cf workers types && vp check --no-fmt --no-lint"
     },
