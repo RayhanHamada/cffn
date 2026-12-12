@@ -37,3 +37,11 @@ jobs:
             - run: vp check
 
             - run: vp run -r --no-cache test
+
+            - name: Upload test reports
+              if: ${{ !cancelled() }}
+              uses: actions/upload-artifact@v4
+              with:
+                  name: test-reports
+                  path: "**/test-report.junit.xml"
+                  if-no-files-found: ignore
