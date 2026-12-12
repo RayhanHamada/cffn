@@ -2,7 +2,7 @@ import type {
     AnyWorkflowClass,
     WorkflowClassOutput,
     WorkflowClassParams,
-} from "./workflow.ts";
+} from "./define.ts";
 
 /**
  * The status snapshot returned by a typed workflow handle.

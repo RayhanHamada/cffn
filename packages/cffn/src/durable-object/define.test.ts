@@ -2,13 +2,16 @@
 
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
-import { DO_DEFINITION, type DoMethods } from "./durable-object-rpc.ts";
+import {
+    createMockDurableObjectState,
+    createTestDoCtx,
+} from "../testing/durable-object.ts";
 import {
     type DoContext,
     type DoDefinition,
     defineDurableObject,
-} from "./durable-object.ts";
-import { createMockDurableObjectState, createTestDoCtx } from "./test-utils.ts";
+} from "./define.ts";
+import { DO_DEFINITION, type DoMethods } from "./rpc.ts";
 
 interface TestEnv {
     readonly GREETING: string;

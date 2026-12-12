@@ -2,8 +2,11 @@
 
 import { describe, expect, it } from "vite-plus/test";
 
-import { defineDurableObject } from "./durable-object.ts";
-import { createMockDurableObjectState, createTestDoCtx } from "./test-utils.ts";
+import { defineDurableObject } from "../durable-object/define.ts";
+import {
+    createMockDurableObjectState,
+    createTestDoCtx,
+} from "./durable-object.ts";
 
 interface TestEnv {
     readonly GREETING: string;

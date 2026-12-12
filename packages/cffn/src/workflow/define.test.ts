@@ -8,7 +8,7 @@ import {
     type WorkflowDefinition,
     type WorkflowSteps,
     defineWorkflow,
-} from "./workflow.ts";
+} from "./define.ts";
 
 type StepArgs = unknown[];
 

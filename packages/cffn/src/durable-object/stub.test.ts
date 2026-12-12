@@ -2,8 +2,8 @@
 
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
-import { getDoStub } from "./durable-object-stub.ts";
-import { defineDurableObject } from "./durable-object.ts";
+import { defineDurableObject } from "./define.ts";
+import { getDoStub } from "./stub.ts";
 
 const Counter = defineDurableObject({
     vars: () => ({ hits: 0 }),

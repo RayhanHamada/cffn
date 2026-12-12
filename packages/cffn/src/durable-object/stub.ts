@@ -1,5 +1,5 @@
-import type { DO_METHODS, DoPublicMethods } from "./durable-object-rpc.ts";
-import type { AnyDoClass } from "./durable-object.ts";
+import type { AnyDoClass } from "./define.ts";
+import type { DO_METHODS, DoPublicMethods } from "./rpc.ts";
 
 /**
  * A stub target:
