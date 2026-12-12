@@ -16,26 +16,13 @@ export default defineConfig({
             }),
         },
         env: {
-            COUNTER: bindings.durableObject({
-                worker: "playground",
-                exportName: "Counter",
-            }),
-            BARE_COUNTER: bindings.durableObject({
-                worker: "playground",
-                exportName: "BareCounter",
-            }),
-            ORDER_WORKFLOW: bindings.workflow({
-                name: "order-workflow",
-                worker: "playground",
-                exportName: "OrderWorkflow",
-            }),
+            LOADER: bindings.workerLoader(),
+            GREETING: bindings.text("hello from cffn"),
             WORKFLOWS: bindings.workflow({
                 name: "dynamic-order-workflow",
                 worker: "playground",
                 exportName: "DynamicOrderWorkflow",
             }),
-            LOADER: bindings.workerLoader(),
-            GREETING: bindings.text("hello from cffn"),
         },
     },
 });

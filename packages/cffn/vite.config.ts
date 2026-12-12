@@ -2,6 +2,8 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vite-plus";
 
+import { testReporting } from "../../test-reporting.ts";
+
 /**
  * Vitest cannot resolve the Workers platform module, so tests run against a
  * minimal constructor shim. Production builds keep `cloudflare:workers`
@@ -21,6 +23,7 @@ export default defineConfig({
         dts: { generator: "tsrs" },
     },
     test: {
+        ...testReporting,
         alias: {
             "cloudflare:workers": cloudflareWorkersShim,
         },

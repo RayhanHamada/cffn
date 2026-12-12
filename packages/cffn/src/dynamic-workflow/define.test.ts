@@ -16,16 +16,16 @@ import {
 } from "vite-plus/test";
 
 import {
-    DYNAMIC_WORKFLOW_DEFINITION,
-    type DynamicWorkflowRunner,
-} from "./dynamic-workflow.ts";
-import {
     DynamicWorkflowBinding,
     MissingDispatcherMetadataError,
     defineDynamicWorkflow,
     getDynamicWorkflowRunner,
-} from "./dynamic-workflows.ts";
-import { defineWorkflow } from "./workflow.ts";
+} from "../dynamic-workflows.ts";
+import { defineWorkflow } from "../workflow/define.ts";
+import {
+    DYNAMIC_WORKFLOW_DEFINITION,
+    type DynamicWorkflowRunner,
+} from "./define.ts";
 
 interface TestEnv {
     readonly GREETING: string;

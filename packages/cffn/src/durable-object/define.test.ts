@@ -3,12 +3,15 @@
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
 import {
+    createMockDurableObjectState,
+    createTestDoCtx,
+} from "../testing/durable-object.ts";
+import {
     type DoContext,
     type DoDefinition,
     defineDurableObject,
 } from "./define.ts";
-import type { DoMethods } from "./rpc.ts";
-import { createMockDurableObjectState, createTestDoCtx } from "./test-utils.ts";
+import { DO_DEFINITION, type DoMethods } from "./rpc.ts";
 
 interface TestEnv {
     readonly GREETING: string;
@@ -744,5 +747,57 @@ describe(defineDurableObject, () => {
                 methods: { [thenName]: () => {} },
             })
         ).toThrow(/thenable/u);
+    });
+
+    it("defaults vars to undefined when the definition has none", async () => {
+        const Bare = defineDurableObject({
+            methods: {
+                read: (ctx) => ctx.vars,
+            },
+        });
+
+        await expect(new Bare(state(), env).read()).resolves.toBeUndefined();
+    });
+
+    it("passes the state and env to a vars factory without cloning its result", async () => {
+        const seen: unknown[] = [];
+
+        const Factory = defineDurableObject({
+            vars: (doState: DurableObjectState, doEnv: TestEnv) => {
+                seen.push(doState, doEnv);
+
+                return { greet: () => `hi, ${doEnv.GREETING}` };
+            },
+            methods: {
+                greet: (ctx) => ctx.vars.greet(),
+            },
+        });
+
+        const test = createTestDoCtx(Factory, { env });
+
+        await expect(test.call("greet")).resolves.toBe("hi, hello");
+        expect(test.ctx.state).toBe(seen[0]);
+        expect(seen[1]).toBe(env);
+    });
+
+    it("stores the source definition on the compiled class", () => {
+        const vars = (): CounterVars => ({ hits: 0 });
+
+        const methods = {
+            hit: (ctx: DoContext<TestEnv, CounterVars>) => ctx.vars.hits,
+        };
+
+        const Compiled = defineDurableObject({ vars, methods });
+        const compiled = Compiled[DO_DEFINITION];
+
+        const descriptor = Object.getOwnPropertyDescriptor(
+            Compiled,
+            DO_DEFINITION
+        );
+
+        expect(compiled?.vars).toBe(vars);
+        expect(compiled?.methods).toBe(methods);
+        expect(descriptor).toBeDefined();
+        expect(descriptor?.enumerable).toBeFalsy();
     });
 });

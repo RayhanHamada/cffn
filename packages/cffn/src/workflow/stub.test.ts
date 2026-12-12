@@ -2,12 +2,12 @@
 
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
+import { defineWorkflow } from "./define.ts";
 import {
     type WorkflowStub,
     type WorkflowStubInstance,
     getWorkflowStub,
-} from "./workflow-stub.ts";
-import { defineWorkflow } from "./workflow.ts";
+} from "./stub.ts";
 
 interface TestEnv {
     readonly GREETING: string;

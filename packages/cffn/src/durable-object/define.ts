@@ -1,8 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 
-import type { DO_METHODS } from "./rpc.ts";
 import {
     DO_DEFINITION,
+    type DO_METHODS,
+    type DoHandler,
+    type DoMethodEntry,
     type DoMethods,
     type DoPublicMethods,
     invokeMethod,
@@ -41,26 +43,17 @@ export interface DoContext<Env, Vars> {
 
 /** WebSocket event handlers for hibernatable WebSockets. */
 export interface DoWebSocketHandlers<Ctx> {
-    readonly message?: (
-        this: void,
-        ctx: Ctx,
-        ws: WebSocket,
-        message: string | ArrayBuffer
-    ) => void | Promise<void>;
-    readonly close?: (
-        this: void,
-        ctx: Ctx,
-        ws: WebSocket,
-        code: number,
-        reason: string,
-        wasClean: boolean
-    ) => void | Promise<void>;
-    readonly error?: (
-        this: void,
-        ctx: Ctx,
-        ws: WebSocket,
-        error: unknown
-    ) => void | Promise<void>;
+    readonly message?: DoHandler<
+        Ctx,
+        [ws: WebSocket, message: string | ArrayBuffer],
+        void
+    >;
+    readonly close?: DoHandler<
+        Ctx,
+        [ws: WebSocket, code: number, reason: string, wasClean: boolean],
+        void
+    >;
+    readonly error?: DoHandler<Ctx, [ws: WebSocket, error: unknown], void>;
 }
 
 /**
@@ -92,37 +85,27 @@ export interface DoDefinition<
      * Runs inside `DurableObjectState.blockConcurrencyWhile(...)` before any RPC, alarm,
      * fetch, or WebSocket event is handled.
      */
-    readonly init?: (
-        this: void,
-        ctx: DoContext<Env, Vars>
-    ) => void | Promise<void>;
+    readonly init?: DoHandler<DoContext<Env, Vars>, [], void>;
     /** Alias for {@link init}; `init` wins when both are provided. */
-    readonly setup?: (
-        this: void,
-        ctx: DoContext<Env, Vars>
-    ) => void | Promise<void>;
+    readonly setup?: DoHandler<DoContext<Env, Vars>, [], void>;
     /** Handles scheduled alarms. */
-    readonly alarm?: (
-        this: void,
-        ctx: DoContext<Env, Vars>,
-        alarmInfo: AlarmInvocationInfo | undefined
-    ) => void | Promise<void>;
+    readonly alarm?: DoHandler<
+        DoContext<Env, Vars>,
+        [alarmInfo: AlarmInvocationInfo | undefined],
+        void
+    >;
     /** Handles HTTP requests sent to `stub.fetch(...)`. */
-    readonly fetch?: (
-        this: void,
-        ctx: DoContext<Env, Vars>,
-        request: Request
-    ) => Response | Promise<Response>;
+    readonly fetch?: DoHandler<
+        DoContext<Env, Vars>,
+        [request: Request],
+        Response
+    >;
     /**
      * Handles inbound raw TCP connections opened with `stub.connect(...)`.
      *
      * Raw TCP is a public beta feature of the Workers runtime.
      */
-    readonly connect?: (
-        this: void,
-        ctx: DoContext<Env, Vars>,
-        socket: Socket
-    ) => void | Promise<void>;
+    readonly connect?: DoHandler<DoContext<Env, Vars>, [socket: Socket], void>;
     /** Handles hibernatable WebSocket events. */
     readonly websocket?: DoWebSocketHandlers<DoContext<Env, Vars>>;
 }
@@ -182,6 +165,34 @@ export type ClassMethods<Class> =
         : never;
 
 /**
+ * Call signatures for {@link defineDurableObject}.
+ *
+ * Because TypeScript cannot partially infer type arguments, `Env` is inferred
+ * from the definition (for example an annotated handler context) and otherwise
+ * defaults to `Cloudflare.Env`.
+ */
+export type DefineDurableObject = <
+    Env = Cloudflare.Env,
+    Vars = undefined,
+    const Methods extends DoMethods<DoContext<Env, Vars>> = DoMethods<
+        DoContext<Env, Vars>
+    >,
+>(
+    definition: DoDefinition<Env, Vars, Methods>
+) => DoClass<Env, Vars, Methods>;
+
+const cloneVars = <Value>(value: Value): Value => {
+    try {
+        return structuredClone(value);
+    } catch (error) {
+        throw new Error(
+            "cffn: `vars` was given as a value but is not structured-cloneable. Use a factory instead: `vars: (state, env) => ({...})`.",
+            { cause: error }
+        );
+    }
+};
+
+/**
  * Resolves a definition's `vars` source for one instance.
  *
  * Value sources are deep-cloned per instance so separate instances in the same
@@ -202,14 +213,7 @@ export const resolveVars = <Env, Vars>(
         return factory(state, env);
     }
 
-    try {
-        return structuredClone(source);
-    } catch (error) {
-        throw new Error(
-            "cffn: `vars` was given as a value but is not structured-cloneable. Use a factory instead: `vars: (state, env) => ({...})`.",
-            { cause: error }
-        );
-    }
+    return cloneVars(source);
 };
 
 const RESERVED_METHOD_NAMES: Readonly<Record<string, boolean>> = {
@@ -218,8 +222,6 @@ const RESERVED_METHOD_NAMES: Readonly<Record<string, boolean>> = {
     constructor: true,
     dup: true,
     fetch: true,
-    id: true,
-    name: true,
     webSocketClose: true,
     webSocketError: true,
     webSocketMessage: true,
@@ -263,14 +265,7 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
     if (typeof varsSource !== "function" && varsSource !== undefined) {
         // Fail at module load rather than on first construction for templates
         // that could never be cloned per instance.
-        try {
-            structuredClone(varsSource);
-        } catch (error) {
-            throw new Error(
-                "cffn: `vars` was given as a value but is not structured-cloneable. Use a factory instead: `vars: (state, env) => ({...})`.",
-                { cause: error }
-            );
-        }
+        cloneVars(varsSource);
     }
 
     const initHandler = definition.init ?? definition.setup;
@@ -321,9 +316,12 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
         return state;
     };
 
-    for (const name of Object.keys(methods)) {
-        const entry = methods[name];
-
+    // Every handler waits for initialization and is invoked detached, with the
+    // instance context as its only receiver.
+    const defineHandler = (
+        name: string,
+        invoke: DoMethodEntry<DoContext<Env, Vars>>
+    ): void => {
         Object.defineProperty(CompiledDurableObject.prototype, name, {
             configurable: true,
             enumerable: false,
@@ -332,127 +330,39 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
                 const state = getState(this);
                 await state.ready;
 
-                return await invokeMethod(entry, state.context, args);
+                return await invokeMethod(invoke, state.context, args);
             },
         });
+    };
+
+    for (const name of Object.keys(methods)) {
+        defineHandler(name, methods[name]);
     }
 
     if (fetchHandler !== undefined) {
-        Object.defineProperty(CompiledDurableObject.prototype, "fetch", {
-            configurable: true,
-            enumerable: false,
-            writable: true,
-            async value(this: object, request: Request) {
-                const state = getState(this);
-                await state.ready;
-
-                return await fetchHandler(state.context, request);
-            },
-        });
+        defineHandler("fetch", fetchHandler);
     }
 
     if (connectHandler !== undefined) {
-        Object.defineProperty(CompiledDurableObject.prototype, "connect", {
-            configurable: true,
-            enumerable: false,
-            writable: true,
-            async value(this: object, socket: Socket) {
-                const state = getState(this);
-                await state.ready;
-
-                await connectHandler(state.context, socket);
-            },
-        });
+        defineHandler("connect", connectHandler);
     }
 
     if (alarmHandler !== undefined) {
-        Object.defineProperty(CompiledDurableObject.prototype, "alarm", {
-            configurable: true,
-            enumerable: false,
-            writable: true,
-            async value(this: object, alarmInfo?: AlarmInvocationInfo) {
-                const state = getState(this);
-                await state.ready;
-
-                await alarmHandler(state.context, alarmInfo);
-            },
-        });
+        defineHandler("alarm", alarmHandler);
     }
 
-    const websocketMessage = websocketHandlers?.message;
+    const { message, close, error } = websocketHandlers ?? {};
 
-    if (websocketMessage !== undefined) {
-        Object.defineProperty(
-            CompiledDurableObject.prototype,
-            "webSocketMessage",
-            {
-                configurable: true,
-                enumerable: false,
-                writable: true,
-                async value(
-                    this: object,
-                    ws: WebSocket,
-                    message: string | ArrayBuffer
-                ) {
-                    const state = getState(this);
-                    await state.ready;
-
-                    await websocketMessage(state.context, ws, message);
-                },
-            }
-        );
+    if (message !== undefined) {
+        defineHandler("webSocketMessage", message);
     }
 
-    const websocketClose = websocketHandlers?.close;
-
-    if (websocketClose !== undefined) {
-        Object.defineProperty(
-            CompiledDurableObject.prototype,
-            "webSocketClose",
-            {
-                configurable: true,
-                enumerable: false,
-                writable: true,
-                async value(
-                    this: object,
-                    ws: WebSocket,
-                    code: number,
-                    reason: string,
-                    wasClean: boolean
-                ) {
-                    const state = getState(this);
-                    await state.ready;
-
-                    await websocketClose(
-                        state.context,
-                        ws,
-                        code,
-                        reason,
-                        wasClean
-                    );
-                },
-            }
-        );
+    if (close !== undefined) {
+        defineHandler("webSocketClose", close);
     }
 
-    const websocketError = websocketHandlers?.error;
-
-    if (websocketError !== undefined) {
-        Object.defineProperty(
-            CompiledDurableObject.prototype,
-            "webSocketError",
-            {
-                configurable: true,
-                enumerable: false,
-                writable: true,
-                async value(this: object, ws: WebSocket, error: unknown) {
-                    const state = getState(this);
-                    await state.ready;
-
-                    await websocketError(state.context, ws, error);
-                },
-            }
-        );
+    if (error !== undefined) {
+        defineHandler("webSocketError", error);
     }
 
     Object.defineProperty(CompiledDurableObject, DO_DEFINITION, {
@@ -462,23 +372,6 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
 
     return CompiledDurableObject as unknown as DoClass<Env, Vars, Methods>;
 };
-
-/**
- * Call signatures for {@link defineDurableObject}.
- *
- * Because TypeScript cannot partially infer type arguments, `Env` is inferred
- * from the definition (for example an annotated handler context) and otherwise
- * defaults to `Cloudflare.Env`.
- */
-export type DefineDurableObject = <
-    Env = Cloudflare.Env,
-    Vars = undefined,
-    const Methods extends DoMethods<DoContext<Env, Vars>> = DoMethods<
-        DoContext<Env, Vars>
-    >,
->(
-    definition: DoDefinition<Env, Vars, Methods>
-) => DoClass<Env, Vars, Methods>;
 
 const defineDurableObjectImpl = (definition: unknown): unknown =>
     compile(

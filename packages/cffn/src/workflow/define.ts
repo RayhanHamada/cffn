@@ -1,21 +1,23 @@
 /* oxlint-disable typescript/no-redundant-type-constituents -- Mirrors Cloudflare's own WorkflowEntrypoint constraint: `unknown` keeps Params optional while still allowing an explicit structured-clone check. */
-import { WorkflowEntrypoint } from "cloudflare:workers";
-import type {
-    WorkflowEvent,
-    WorkflowRollbackContext,
-    WorkflowStep,
-    WorkflowStepConfig,
-    WorkflowStepContext as NativeWorkflowStepContext,
-    WorkflowStepRollbackConfig,
+import {
+    WorkflowEntrypoint,
+    type WorkflowEvent,
+    type WorkflowRollbackContext,
+    type WorkflowStep,
+    type WorkflowStepConfig,
+    type WorkflowStepContext as NativeWorkflowStepContext,
+    type WorkflowStepRollbackConfig,
 } from "cloudflare:workers";
 
 /** A value accepted as a Workflow parameter or step result. */
 export type WorkflowSerializable<Value> = Rpc.Serializable<Value>;
 
-/** Phantom property used to recover a workflow's normalized definition. */
-export const WORKFLOW_DEFINITION: unique symbol = Symbol.for(
-    "cffn.workflow.definition"
-);
+/** A hook whose result is ignored. */
+type LifecycleHook<Context, Args extends unknown[]> = (
+    this: void,
+    context: Context,
+    ...args: Args
+) => void | Promise<void>;
 
 /** Context shared by every workflow handler. */
 export interface WorkflowContext<
@@ -90,11 +92,10 @@ export interface WorkflowStepDefinition<
      * Compensating action registered with the native step. It runs in reverse
      * start order when the instance is terminated with `rollback: true`.
      */
-    readonly rollback?: (
-        this: void,
-        wf: WorkflowContext<Env, Params>,
-        rollback: WorkflowRollbackContext
-    ) => void | Promise<void>;
+    readonly rollback?: LifecycleHook<
+        WorkflowContext<Env, Params>,
+        [rollback: WorkflowRollbackContext]
+    >;
     /** Retry and timeout policy for the rollback handler itself. */
     readonly rollbackConfig?: WorkflowStepRollbackConfig;
 }
@@ -204,52 +205,39 @@ export interface WorkflowDefinition<
      * The workflow body. Receives the same `event` and `step` objects as a
      * native `WorkflowEntrypoint.run`, plus the `wf` context.
      */
-    readonly run: (
-        this: void,
-        wf: WorkflowRunContext<Env, Params, Steps>,
-        event: Readonly<WorkflowEvent<Params>>,
-        step: WorkflowStep
-    ) => Output | Promise<Output>;
+    readonly run: WorkflowRunHandler<Env, Params, Steps, Output>;
     /**
      * Constructor hook, run once per instance lifetime before `start`/`run`.
      * It runs again after hibernation or a restart, so keep it idempotent.
      */
-    readonly init?: (
-        this: void,
-        wf: WorkflowInitContext<Env>
-    ) => void | Promise<void>;
+    readonly init?: LifecycleHook<WorkflowInitContext<Env>, []>;
     /** Alias for {@link init}; `init` wins when both are provided. */
-    readonly setup?: (
-        this: void,
-        wf: WorkflowInitContext<Env>
-    ) => void | Promise<void>;
+    readonly setup?: LifecycleHook<WorkflowInitContext<Env>, []>;
     /**
      * Runs after `init` and before `run` on every engine lifetime, including
      * replays after hibernation. Put side effects in declared steps.
      */
-    readonly onStart?: (
-        this: void,
-        wf: WorkflowRunContext<Env, Params, Steps>
-    ) => void | Promise<void>;
+    readonly onStart?: LifecycleHook<
+        WorkflowRunContext<Env, Params, Steps>,
+        []
+    >;
     /**
      * Runs after `run` resolves, before the output is returned to the
      * Workflows engine. A thrown error moves the instance to `errored` and
      * invokes {@link onError}.
      */
-    readonly onComplete?: (
-        this: void,
-        wf: WorkflowRunContext<Env, Params, Steps>,
-        output: Awaited<Output>
-    ) => void | Promise<void>;
+    readonly onComplete?: LifecycleHook<
+        WorkflowRunContext<Env, Params, Steps>,
+        [output: Awaited<Output>]
+    >;
     /**
      * Runs when `init`, `onStart`, `run`, or `onComplete` throws. The original
      * error is rethrown after the hook settles.
      */
-    readonly onError?: (
-        this: void,
-        wf: WorkflowRunContext<Env, Params, Steps>,
-        error: unknown
-    ) => void | Promise<void>;
+    readonly onError?: LifecycleHook<
+        WorkflowRunContext<Env, Params, Steps>,
+        [error: unknown]
+    >;
 }
 
 /** The instance shape of a compiled workflow. */
@@ -303,38 +291,71 @@ export interface AnyWorkflowClass {
     readonly [WORKFLOW_DEFINITION]?: unknown;
 }
 
-/** Extracts the environment type from a compiled workflow class. */
-export type WorkflowClassEnv<Class> =
+type WorkflowClassParts<Class> =
     Class extends WorkflowClass<
         infer Env,
-        infer _Params,
-        infer _Steps,
-        infer _Run
-    >
-        ? Env
-        : never;
-
-/** Extracts the params type from a compiled workflow class. */
-export type WorkflowClassParams<Class> =
-    Class extends WorkflowClass<
-        infer _Env,
         infer Params,
-        infer _Steps,
-        infer _Output
-    >
-        ? Params
-        : never;
-
-/** Extracts the output type from a compiled workflow class. */
-export type WorkflowClassOutput<Class> =
-    Class extends WorkflowClass<
-        infer _Env,
-        infer _Params,
         infer _Steps,
         infer Output
     >
-        ? Awaited<Output>
+        ? {
+              readonly env: Env;
+              readonly params: Params;
+              readonly output: Awaited<Output>;
+          }
         : never;
+
+/** Extracts the environment type from a compiled workflow class. */
+export type WorkflowClassEnv<Class> = WorkflowClassParts<Class>["env"];
+
+/** Extracts the params type from a compiled workflow class. */
+export type WorkflowClassParams<Class> = WorkflowClassParts<Class>["params"];
+
+/** Extracts the output type from a compiled workflow class. */
+export type WorkflowClassOutput<Class> = WorkflowClassParts<Class>["output"];
+
+/** Infers steps and output from a definition with a fixed environment/params. */
+export type DefineWorkflowWith<
+    Env,
+    Params extends WorkflowSerializable<Params> | unknown,
+> = <
+    const Steps extends WorkflowSteps<Env, Params> = WorkflowSteps<Env, Params>,
+    Output = unknown,
+>(
+    definition: WorkflowDefinition<Env, Params, Steps, Output>
+) => WorkflowClass<Env, Params, Steps, Output>;
+
+/**
+ * Call signatures for {@link defineWorkflow}.
+ *
+ * - Direct: `defineWorkflow({...})` infers steps and output, defaults `Env` to
+ *   `Cloudflare.Env` and `Params` to `unknown`.
+ * - Curried: `defineWorkflow<Env, Params>()({...})` pins both while still
+ *   inferring steps and output.
+ */
+export interface DefineWorkflow {
+    <
+        Env = Cloudflare.Env,
+        Params extends WorkflowSerializable<Params> | unknown = unknown,
+        const Steps extends WorkflowSteps<Env, Params> = WorkflowSteps<
+            Env,
+            Params
+        >,
+        Output = unknown,
+    >(
+        definition: WorkflowDefinition<Env, Params, Steps, Output>
+    ): WorkflowClass<Env, Params, Steps, Output>;
+
+    <
+        Env = Cloudflare.Env,
+        Params extends WorkflowSerializable<Params> | unknown = unknown,
+    >(): DefineWorkflowWith<Env, Params>;
+}
+
+/** Phantom property used to recover a workflow's normalized definition. */
+export const WORKFLOW_DEFINITION: unique symbol = Symbol.for(
+    "cffn.workflow.definition"
+);
 
 interface RuntimeState {
     readonly ready: Promise<void>;
@@ -351,28 +372,28 @@ const normalizeStep = (
 ): WorkflowStepDefinition<unknown, unknown> =>
     typeof entry === "function" ? { run: entry } : entry;
 
-const toStepConfig = (
-    step: WorkflowStepDefinition<unknown, unknown>
-): WorkflowStepConfig | undefined => {
+const toStepConfig = ({
+    retries,
+    sensitive,
+    timeout,
+}: WorkflowStepDefinition<unknown, unknown>):
+    | WorkflowStepConfig
+    | undefined => {
     const config: WorkflowStepConfig = {};
-    let hasConfig = false;
 
-    if (step.retries !== undefined) {
-        config.retries = step.retries;
-        hasConfig = true;
+    if (retries !== undefined) {
+        config.retries = retries;
     }
 
-    if (step.timeout !== undefined) {
-        config.timeout = step.timeout;
-        hasConfig = true;
+    if (sensitive !== undefined) {
+        config.sensitive = sensitive;
     }
 
-    if (step.sensitive !== undefined) {
-        config.sensitive = step.sensitive;
-        hasConfig = true;
+    if (timeout !== undefined) {
+        config.timeout = timeout;
     }
 
-    return hasConfig ? config : undefined;
+    return Object.keys(config).length === 0 ? undefined : config;
 };
 
 interface NativeStepLike {
@@ -395,8 +416,7 @@ const createStepInvoker =
     async (name, entry, args) => {
         const normalized = normalizeStep(entry);
         const config = toStepConfig(normalized);
-        const { rollback } = normalized;
-        const { rollbackConfig } = normalized;
+        const { rollback, rollbackConfig } = normalized;
 
         const handler = normalized.run as unknown as (
             wf: WorkflowStepContext<Env, Params>,
@@ -448,17 +468,15 @@ const createRunContext = <
     const invokeStep = createStepInvoker(base, step);
     const steps = {} as WorkflowPublicSteps<Steps>;
 
-    for (const key of Object.keys(stepDefinitions) as (keyof Steps &
-        string)[]) {
-        const entry = stepDefinitions[key] as WorkflowStepEntry<
-            unknown,
-            unknown
-        >;
-
+    for (const [key, entry] of Object.entries(stepDefinitions)) {
         Object.defineProperty(steps, key, {
             enumerable: true,
             value: async (...args: unknown[]) =>
-                await invokeStep(key, entry, args),
+                await invokeStep(
+                    key,
+                    entry as WorkflowStepEntry<unknown, unknown>,
+                    args
+                ),
         });
     }
 
@@ -508,13 +526,9 @@ const compileWorkflow = <
         constructor(ctx: ExecutionContext, env: Env) {
             super(ctx, env);
 
-            const initialize = async (): Promise<void> => {
-                if (initHandler !== undefined) {
-                    await initHandler({ ctx, env });
-                }
-            };
-
-            const ready = initialize();
+            const ready = (async () => {
+                await initHandler?.({ ctx, env });
+            })();
 
             void ready.catch(() => {});
 
@@ -586,66 +600,17 @@ const compileWorkflow = <
     return CompiledWorkflow;
 };
 
-/** Infers steps and output from a definition with a fixed environment/params. */
-export type DefineWorkflowWith<
-    Env,
-    Params extends WorkflowSerializable<Params> | unknown,
-> = <
-    const Steps extends WorkflowSteps<Env, Params> = WorkflowSteps<Env, Params>,
-    Output = unknown,
->(
-    definition: WorkflowDefinition<Env, Params, Steps, Output>
-) => WorkflowClass<Env, Params, Steps, Output>;
+type AnyWorkflowDefinition = WorkflowDefinition<
+    unknown,
+    unknown,
+    WorkflowSteps<unknown, unknown>,
+    unknown
+>;
 
-/**
- * Call signatures for {@link defineWorkflow}.
- *
- * - Direct: `defineWorkflow({...})` infers steps and output, defaults `Env` to
- *   `Cloudflare.Env` and `Params` to `unknown`.
- * - Curried: `defineWorkflow<Env, Params>()({...})` pins both while still
- *   inferring steps and output.
- */
-export interface DefineWorkflow {
-    <
-        Env = Cloudflare.Env,
-        Params extends WorkflowSerializable<Params> | unknown = unknown,
-        const Steps extends WorkflowSteps<Env, Params> = WorkflowSteps<
-            Env,
-            Params
-        >,
-        Output = unknown,
-    >(
-        definition: WorkflowDefinition<Env, Params, Steps, Output>
-    ): WorkflowClass<Env, Params, Steps, Output>;
-
-    <
-        Env = Cloudflare.Env,
-        Params extends WorkflowSerializable<Params> | unknown = unknown,
-    >(): DefineWorkflowWith<Env, Params>;
-}
-
-const defineWorkflowImpl = (definition?: unknown): unknown => {
-    if (definition === undefined) {
-        return (next: unknown) =>
-            compileWorkflow(
-                next as WorkflowDefinition<
-                    unknown,
-                    unknown,
-                    WorkflowSteps<unknown, unknown>,
-                    unknown
-                >
-            );
-    }
-
-    return compileWorkflow(
-        definition as WorkflowDefinition<
-            unknown,
-            unknown,
-            WorkflowSteps<unknown, unknown>,
-            unknown
-        >
-    );
-};
+const defineWorkflowImpl = (definition?: unknown): unknown =>
+    definition === undefined
+        ? (next: unknown) => compileWorkflow(next as AnyWorkflowDefinition)
+        : compileWorkflow(definition as AnyWorkflowDefinition);
 
 /**
  * Defines a Workflow from a functional definition.
@@ -675,10 +640,3 @@ const defineWorkflowImpl = (definition?: unknown): unknown => {
  * at least one step; the engine enforces this.
  */
 export const defineWorkflow = defineWorkflowImpl as unknown as DefineWorkflow;
-
-/**
- * Compiles a workflow definition without the public inference signature.
- *
- * @internal
- */
-export const compileWorkflowDefinition = compileWorkflow;

@@ -1,6 +1,5 @@
 import type { AnyDoClass } from "./define.ts";
-import type { DO_METHODS } from "./rpc.ts";
-import type { DoPublicMethods } from "./rpc.ts";
+import type { DO_METHODS, DoPublicMethods } from "./rpc.ts";
 
 /**
  * A stub target:

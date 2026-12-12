@@ -22,4 +22,4 @@ export {
     type DynamicWorkflowRunner,
     defineDynamicWorkflow,
     getDynamicWorkflowRunner,
-} from "./dynamic-workflow.ts";
+} from "./dynamic-workflow/define.ts";

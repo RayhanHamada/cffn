@@ -2,9 +2,9 @@
 
 import { describe, expect, it } from "vite-plus/test";
 
+import { createTestDoCtx } from "../testing/durable-object.ts";
 import { defineDurableObject } from "./define.ts";
 import { invokeMethod } from "./rpc.ts";
-import { createTestDoCtx } from "./test-utils.ts";
 
 interface TestEnv {
     readonly GREETING: string;

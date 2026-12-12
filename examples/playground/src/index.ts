@@ -2,8 +2,9 @@ import { getDoStub, getWorkflowStub, handlers } from "@cffn/cffn";
 import { Scalar } from "@scalar/hono-api-reference";
 import { type } from "arktype";
 import type { Context } from "hono";
-import { createFactory } from "hono/factory";
 
+import { app, defineHandler } from "./app.ts";
+import type { AppEnv } from "./app.ts";
 import { Counter } from "./counter.ts";
 import { getTenantWorkflows } from "./dynamic-workflow.ts";
 import { openApiDocument } from "./openapi.ts";
@@ -18,10 +19,6 @@ export { DynamicWorkflowBinding } from "@cffn/cffn/dynamic-workflows";
 export { DynamicOrderWorkflow } from "./dynamic-workflow.ts";
 
 export { OrderWorkflow } from "./order-workflow.ts";
-
-interface AppEnv {
-    Bindings: Env;
-}
 
 const standardSchema = <S extends type.Any>(schema: S) => ({
     "~standard": schema["~standard"],
@@ -73,9 +70,7 @@ const tenantQuery = standardSchema(
     type({ tenantId: queryTenantId, "+": "delete" })
 );
 
-const factory = createFactory<AppEnv>();
-const app = factory.createApp();
-const { defineHandler } = factory;
+const idParam = standardSchema(type({ id: type.string.atLeastLength(1) }));
 
 app.route(
     "/",
@@ -94,7 +89,7 @@ const isCloudflareExecutionContext = (
 ): value is ExecutionContext =>
     typeof value === "object" && value !== null && "exports" in value;
 
-const getBare = (c: Context<AppEnv>, name: string) => {
+const getExports = (c: Context<AppEnv>) => {
     const { executionCtx } = c;
 
     if (!isCloudflareExecutionContext(executionCtx)) {
@@ -103,54 +98,55 @@ const getBare = (c: Context<AppEnv>, name: string) => {
         );
     }
 
-    return executionCtx.exports.BareCounter.getByName(name);
+    return executionCtx.exports;
 };
+
+const getCounter = (c: Context<AppEnv>, name: string) =>
+    getDoStub(Counter, getExports(c).Counter, name);
+
+const getOrders = (c: Context<AppEnv>) =>
+    getWorkflowStub(OrderWorkflow, getExports(c).OrderWorkflow);
+
+const getBare = (c: Context<AppEnv>, name: string) =>
+    getExports(c).BareCounter.getByName(name);
 
 app.get(
     "/counter",
-    defineHandler({ query: nameQuery })(async (c, { query }) => {
-        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
-
-        return await counter.state();
-    })
+    defineHandler({ query: nameQuery })(
+        async (c, { query }) => await getCounter(c, query.name).state()
+    )
 );
 
 app.post(
     "/increment",
-    defineHandler({ query: incrementQuery })(async (c, { query }) => {
-        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
-
-        return await counter.increment(query.by);
-    })
+    defineHandler({ query: incrementQuery })(
+        async (c, { query }) =>
+            await getCounter(c, query.name).increment(query.by)
+    )
 );
 
 app.post(
     "/reset",
     defineHandler({ query: nameQuery })(async (c, { query }) => {
-        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
+        await getCounter(c, query.name).reset();
 
-        await counter.reset();
-
-        return await counter.state();
+        return await getCounter(c, query.name).state();
     })
 );
 
 app.post(
     "/schedule",
-    defineHandler({ query: scheduleQuery })(async (c, { query }) => {
-        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
-
-        return await counter.scheduleReset(query.delayMs);
-    })
+    defineHandler({ query: scheduleQuery })(
+        async (c, { query }) =>
+            await getCounter(c, query.name).scheduleReset(query.delayMs)
+    )
 );
 
 app.get(
     "/ws",
-    defineHandler({ query: nameQuery })(async (c, { query }) => {
-        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
-
-        return await counter.fetch(c.req.raw);
-    })
+    defineHandler({ query: nameQuery })(
+        async (c, { query }) => await getCounter(c, query.name).fetch(c.req.raw)
+    )
 );
 
 app.get(
@@ -164,11 +160,9 @@ app.get(
 
 app.post(
     "/bare/increment",
-    defineHandler({ query: incrementQuery })(async (c, { query }) => {
-        const bare = getBare(c, query.name);
-
-        return await bare.increment(query.by);
-    })
+    defineHandler({ query: incrementQuery })(
+        async (c, { query }) => await getBare(c, query.name).increment(query.by)
+    )
 );
 
 app.post(
@@ -184,35 +178,30 @@ app.post(
 
 app.post(
     "/bare/schedule",
-    defineHandler({ query: scheduleQuery })(async (c, { query }) => {
-        const bare = getBare(c, query.name);
-
-        return await bare.scheduleReset(query.delayMs);
-    })
+    defineHandler({ query: scheduleQuery })(
+        async (c, { query }) =>
+            await getBare(c, query.name).scheduleReset(query.delayMs)
+    )
 );
 
 app.get(
     "/bare/fetch",
-    defineHandler({ query: nameQuery })(async (c, { query }) => {
-        const bare = getBare(c, query.name);
-
-        return await bare.fetch(c.req.raw);
-    })
+    defineHandler({ query: nameQuery })(
+        async (c, { query }) => await getBare(c, query.name).fetch(c.req.raw)
+    )
 );
 
 app.get(
     "/bare/ws",
-    defineHandler({ query: nameQuery })(async (c, { query }) => {
-        const bare = getBare(c, query.name);
-
-        return await bare.fetch(c.req.raw);
-    })
+    defineHandler({ query: nameQuery })(
+        async (c, { query }) => await getBare(c, query.name).fetch(c.req.raw)
+    )
 );
 
 app.post(
     "/workflow",
     defineHandler({ query: orderQuery })(async (c, { query }) => {
-        const orders = getWorkflowStub(OrderWorkflow, c.env.ORDER_WORKFLOW);
+        const orders = getOrders(c);
         const orderId = query.orderId ?? crypto.randomUUID();
 
         const instance = await orders.create({
@@ -226,20 +215,17 @@ app.post(
 
 app.get(
     "/workflow/:id",
-    defineHandler<AppEnv, "/workflow/:id">(async (c) => {
-        const orders = getWorkflowStub(OrderWorkflow, c.env.ORDER_WORKFLOW);
-        const id = c.req.param("id");
-
-        const instance = await orders.get(id);
+    defineHandler({ param: idParam })(async (c, { param }) => {
+        const instance = await getOrders(c).get(param.id);
         const { status, output } = await instance.status();
 
-        return { id, status, output };
+        return { id: param.id, status, output };
     })
 );
 
 app.post(
     "/dynamic-workflow",
-    defineHandler({ query: dynamicOrderQuery })(async (c, { query }) => {
+    defineHandler({ query: dynamicOrderQuery })(async (_c, { query }) => {
         const workflows = getTenantWorkflows(query.tenantId);
         const orderId = query.orderId ?? crypto.randomUUID();
 
@@ -256,15 +242,14 @@ app.post(
 
 app.get(
     "/dynamic-workflow/:id",
-    defineHandler({ query: tenantQuery })<AppEnv, "/dynamic-workflow/:id">(
-        async (c, { query }) => {
+    defineHandler({ param: idParam, query: tenantQuery })(
+        async (_c, { param, query }) => {
             const workflows = getTenantWorkflows(query.tenantId);
-            const id = c.req.param("id");
 
-            const instance = await workflows.get(id);
+            const instance = await workflows.get(param.id);
             const { status, output } = await instance.status();
 
-            return { id, status, output };
+            return { id: param.id, status, output };
         }
     )
 );
@@ -273,8 +258,9 @@ app.get(
  * HTTP surface for the playground, routed with Hono v5.
  *
  * Each route is a `defineHandler` handler, so a returned object becomes JSON
- * and request query parameters are validated with ArkType before the handler
- * runs. Scalar renders the OpenAPI document at `/`.
+ * and request inputs are validated with ArkType before the handler runs.
+ * Named Durable Objects and Workflows come from the Worker's own `exports`
+ * instead of environment bindings. Scalar renders the OpenAPI document at `/`.
  */
 export default handlers({
     fetch: async (request, env: Env, ctx) => await app.fetch(request, env, ctx),

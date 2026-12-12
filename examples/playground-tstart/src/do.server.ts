@@ -4,7 +4,7 @@ import {
     getDoStub,
     getWorkflowStub,
 } from "@cffn/cffn";
-import { env } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 
 import type { WorkflowLog } from "./types.ts";
 
@@ -69,9 +69,10 @@ export const OrderWorkflow = defineWorkflow<Cloudflare.Env, OrderParams>()({
 });
 
 export const counterFor = (name: string) =>
-    getDoStub(Counter, env.COUNTER, name);
+    getDoStub(Counter, exports.Counter, name);
 
-export const orders = () => getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+export const orders = () =>
+    getWorkflowStub(OrderWorkflow, exports.OrderWorkflow);
 
 const LOG_REPLAY_TIMEOUT_MS = 150;
 
