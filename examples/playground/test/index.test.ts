@@ -1,6 +1,6 @@
 import { getDoStub } from "@cffn/cffn";
 import { runDurableObjectAlarm } from "cloudflare:test";
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vite-plus/test";
 
 import { Counter } from "../src/counter.ts";
@@ -111,13 +111,13 @@ describe("playground worker", () => {
     });
 
     it("runs the scheduled alarm", async () => {
-        const counter = getDoStub(Counter, env.COUNTER, "alarm");
+        const counter = getDoStub(Counter, exports.Counter, "alarm");
 
         await counter.increment(3);
         await counter.scheduleReset(0);
 
         const ran = await runDurableObjectAlarm(
-            env.COUNTER.get(env.COUNTER.idFromName("alarm"))
+            exports.Counter.get(exports.Counter.idFromName("alarm"))
         );
 
         expect(ran).toBeTruthy();

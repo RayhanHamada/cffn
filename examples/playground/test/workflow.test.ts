@@ -1,15 +1,16 @@
 import type { WorkflowStubInstance } from "@cffn/cffn";
 import { getWorkflowStub } from "@cffn/cffn";
 import { introspectWorkflowInstance } from "cloudflare:test";
-import { env } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 
 import { OrderWorkflow } from "../src/order-workflow.ts";
 import type { OrderOutput, OrderParams } from "../src/order-workflow.ts";
+import { testEnv } from "./workflows.ts";
 
 describe("order workflow", () => {
     it("exposes the payload type on the workflow binding", () => {
-        const workflow: Workflow<OrderParams> = env.ORDER_WORKFLOW;
+        const workflow: Workflow<OrderParams> = exports.OrderWorkflow;
 
         const output: Promise<OrderOutput> = Promise.resolve({
             orderId: "order-1",
@@ -17,12 +18,12 @@ describe("order workflow", () => {
             receipt: "receipt:25:order-1",
         });
 
-        expect(workflow).toBe(env.ORDER_WORKFLOW);
+        expect(workflow).toBe(exports.OrderWorkflow);
         expect(output).toBeInstanceOf(Promise);
     });
 
     it("types create and status through getWorkflowStub", async () => {
-        const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+        const orders = getWorkflowStub(OrderWorkflow, exports.OrderWorkflow);
         const id = `stub-${crypto.randomUUID()}`;
 
         expectTypeOf(orders.create).toEqualTypeOf<
@@ -48,7 +49,7 @@ describe("order workflow", () => {
         const id = "order-1";
 
         const instance = await introspectWorkflowInstance(
-            env.ORDER_WORKFLOW,
+            testEnv.ORDER_WORKFLOW,
             id
         );
 
@@ -56,7 +57,7 @@ describe("order workflow", () => {
             await m.disableSleeps();
         });
 
-        await env.ORDER_WORKFLOW.create({
+        await exports.OrderWorkflow.create({
             id,
             params: { orderId: id, amount: 25 },
         });
@@ -77,7 +78,7 @@ describe("order workflow", () => {
         const id = "order-failing";
 
         const instance = await introspectWorkflowInstance(
-            env.ORDER_WORKFLOW,
+            testEnv.ORDER_WORKFLOW,
             id
         );
 
@@ -86,7 +87,7 @@ describe("order workflow", () => {
             await m.disableRetryDelays();
         });
 
-        await env.ORDER_WORKFLOW.create({
+        await exports.OrderWorkflow.create({
             id,
             params: { orderId: id, amount: 0 },
         });

@@ -1,6 +1,8 @@
 import { introspectWorkflowInstance } from "cloudflare:test";
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vite-plus/test";
+
+import { testEnv } from "./workflows.ts";
 
 describe("dynamic order workflow", () => {
     it("runs a tenant module loaded at run time", async () => {
@@ -8,7 +10,10 @@ describe("dynamic order workflow", () => {
         const orderId = `order-${crypto.randomUUID()}`;
         const id = `${tenantId}-${orderId}`;
 
-        const instance = await introspectWorkflowInstance(env.WORKFLOWS, id);
+        const instance = await introspectWorkflowInstance(
+            testEnv.DYNAMIC_ORDER_WORKFLOW,
+            id
+        );
 
         await instance.modify(async (m) => {
             await m.disableSleeps();
