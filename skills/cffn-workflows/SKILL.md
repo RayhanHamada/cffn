@@ -1,6 +1,6 @@
 ---
 name: cffn-workflows
-description: Define, run, and call Cloudflare Workflows with cffn's defineWorkflow, getWorkflowStub, and defineDynamicWorkflow. Use when writing a workflow definition, declaring steps with retries/timeouts/rollback, typing `Env` and `Params`, handling replay and lifecycle hooks (init, onStart, onComplete, onError), reading typed output from a workflow instance, or dispatching per-tenant Dynamic Workflows through Worker Loader.
+description: Define, run, and call Cloudflare Workflows with cffn's defineWorkflow, its static `client`, and defineDynamicWorkflow. Use when writing a workflow definition, declaring steps with retries/timeouts/rollback, typing `Env` and `Params`, handling replay and lifecycle hooks (init, onStart, onComplete, onError), reading typed output from a workflow instance, or dispatching per-tenant Dynamic Workflows through Worker Loader.
 license: MIT
 compatibility: Requires the @cffn/cffn package and a Workers project with `cloudflare:workers` types.
 metadata:
@@ -161,7 +161,7 @@ export const DynamicWorkflow = Tenants.entrypoint;
 - `load` runs once per `run()` call, including replays, and must be deterministic for the metadata. Return the tenant `defineWorkflow` class instance or a Worker Loader entrypoint typed by `getDynamicWorkflowRunner`.
 - `bind(metadata)` returns the wrapped Workflow binding to put in the Dynamic Worker's `env`. It throws unless `DynamicWorkflowBinding` is exported from the dispatcher module.
 - The compiled entrypoint is a real `WorkflowEntrypoint`; register `Tenants.entrypoint` as the Workflow `class_name`.
-- Tenant code calls `getWorkflowStub(TenantWorkflow, env.WORKFLOWS)` unchanged. On that side `instance.id` is an RpcPromise, so `await instance.id`.
+- Tenant code calls `TenantWorkflow.client(env.WORKFLOWS)` unchanged. On that side `instance.id` is an RpcPromise, so `await instance.id`.
 - Metadata is persisted on the instance payload: no secrets. The inner event has `payload`, `timestamp`, and `instanceId`; `wf.workflowName` is not forwarded.
 - The wrapped binding forwards `create`, `createBatch`, and `get`; use the dispatcher's raw `WORKFLOWS` binding for `deleteBatch`.
 - Worker Loader takes a `modules` map and does not resolve npm imports. A tenant module that imports `@cffn/cffn` must be bundled first (for example with `@cloudflare/worker-bundler`, with `@cffn/cffn` in the input `package.json`). The playground tenant uses only `cloudflare:workers`, so it needs no package dependency.
@@ -169,9 +169,9 @@ export const DynamicWorkflow = Tenants.entrypoint;
 ## Typed clients
 
 ```ts
-import { getWorkflowStub } from "@cffn/cffn";
+import { OrderWorkflow } from "./order-workflow.ts";
 
-const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+const orders = OrderWorkflow.client(env.ORDER_WORKFLOW);
 
 const instance = await orders.create({
     id: "order-1",
@@ -181,7 +181,7 @@ const instance = await orders.create({
 const { status, output } = await instance.status();
 ```
 
-`create`, `createBatch`, and `get` return `WorkflowStubInstance<Output>` whose `status()` has `output?: Output` instead of `unknown`. The binding already carries `Params` when generated from the Worker config; the class form additionally types the output and works with an untyped binding. Without the class, `getWorkflowStub(binding)` infers `Params` and leaves `Output` as `unknown`. The getter returns the binding unchanged; nothing at runtime verifies that the class and binding belong together.
+`create`, `createBatch`, and `get` return `WorkflowClientInstance<Output>` whose `status()` has `output?: Output` instead of `unknown`. The binding already carries `Params` when generated from the Worker config; `client` adds the typed output. `client` returns the binding unchanged — a types-only identity cast — and nothing at runtime verifies that the class and binding belong together.
 
 ## Worker wiring
 

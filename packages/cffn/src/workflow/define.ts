@@ -9,6 +9,8 @@ import {
     type WorkflowStepRollbackConfig,
 } from "cloudflare:workers";
 
+import type { WorkflowClient } from "./stub.ts";
+
 /** A value accepted as a Workflow parameter or step result. */
 export type WorkflowSerializable<Value> = Rpc.Serializable<Value>;
 
@@ -282,6 +284,17 @@ export interface WorkflowClass<
         Steps,
         Output
     >;
+    /**
+     * Returns a typed client for this workflow's binding.
+     *
+     * ```ts
+     * const orders = OrderWorkflow.client(env.ORDER_WORKFLOW);
+     * const { output } = await (await orders.get("order-1")).status();
+     * ```
+     */
+    readonly client: (
+        binding: Workflow<Params>
+    ) => WorkflowClient<Params, Awaited<Output>>;
 }
 
 /** A compiled workflow class with its parameters erased for generic helpers. */
@@ -523,6 +536,14 @@ const compileWorkflow = <
     const states = new WeakMap<object, RuntimeState>();
 
     class CompiledWorkflow extends WorkflowEntrypoint<Env, Params> {
+        static client(
+            binding: Workflow<Params>
+        ): WorkflowClient<Params, Awaited<Output>> {
+            // Typing is the whole job; the binding is returned untouched so
+            // identity and `this` behavior are preserved.
+            return binding as WorkflowClient<Params, Awaited<Output>>;
+        }
+
         constructor(ctx: ExecutionContext, env: Env) {
             super(ctx, env);
 

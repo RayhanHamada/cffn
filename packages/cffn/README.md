@@ -23,7 +23,7 @@ Requires compatibility date `2024-04-03` or later and the Workers runtime types,
 ## Durable Objects
 
 ```ts
-import { defineDurableObject, getDoStub } from "@cffn/cffn";
+import { defineDurableObject } from "@cffn/cffn";
 
 interface CounterVars {
     hits: number;
@@ -68,7 +68,7 @@ export const Counter = defineDurableObject({
 Call it through a typed stub:
 
 ```ts
-const counter = getDoStub(Counter, env.COUNTER, "global"); // idFromName("global")
+const counter = Counter.stub(env.COUNTER, "global"); // idFromName("global")
 const hits = await counter.increment(1); // number
 ```
 
@@ -83,7 +83,7 @@ const hits = await counter.increment(1); // number
 ## Workflows
 
 ```ts
-import { defineWorkflow, getWorkflowStub } from "@cffn/cffn";
+import { defineWorkflow } from "@cffn/cffn";
 
 export interface OrderParams {
     readonly orderId: string;
@@ -101,7 +101,7 @@ export const OrderWorkflow = defineWorkflow<Cloudflare.Env, OrderParams>()({
     },
 });
 
-const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+const orders = OrderWorkflow.client(env.ORDER_WORKFLOW);
 const instance = await orders.create({
     params: { orderId: "order-1", amount: 25 }, // checked against OrderParams
 });
@@ -151,10 +151,9 @@ Under Node/Vitest, alias `cloudflare:workers` to a constructor shim, or use `@cl
 
 | Export | Description |
 | --- | --- |
-| `defineDurableObject` | Compiles a definition into a `DurableObject` subclass. |
-| `getDoStub` | Typed RPC stub from a Durable Object namespace. |
-| `defineWorkflow` | Compiles a definition into a `WorkflowEntrypoint` subclass. |
-| `getWorkflowStub` | Typed workflow client: `create`, `get`, `createBatch`. |
+| `defineDurableObject` | Compiles a definition into a `DurableObject` subclass with a static `stub(namespace, target, options?)` that returns a typed RPC stub. |
+| `getDoStub` | The same typed stub for a namespace already typed as `DurableObjectNamespace<Instance>`; `Counter.stub` is the default form. |
+| `defineWorkflow` | Compiles a definition into a `WorkflowEntrypoint` subclass with a static `client(binding)` that types `create` params and `status().output`. |
 | `handlers` | Types a Worker default export as an `ExportedHandler`. |
 | `createTestDoCtx` | Unit-tests a Durable Object definition. |
 | `defineDynamicWorkflow`, `getDynamicWorkflowRunner`, `DynamicWorkflowBinding` | Dynamic Workflows dispatcher helpers, from the optional `@cffn/cffn/dynamic-workflows` subpath. |

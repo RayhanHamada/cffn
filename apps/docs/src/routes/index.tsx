@@ -21,7 +21,7 @@ import {
 import { baseOptions } from "@/lib/layout.shared";
 import { gitConfig } from "@/lib/shared";
 
-const HERO_CODE = `import { defineDurableObject, getDoStub } from "@cffn/cffn";
+const HERO_CODE = `import { defineDurableObject } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
   vars: { hits: 0 },
@@ -33,7 +33,7 @@ export const Counter = defineDurableObject({
   },
 });
 
-const counter = getDoStub(Counter, env.COUNTER, "global");
+const counter = Counter.stub(env.COUNTER, "global");
 const hits = await counter.increment(1);
 //    ^? number`;
 
@@ -95,16 +95,14 @@ export const OrderWorkflow = defineWorkflow<
   },
 });`;
 
-const STUB_CODE = `import { getDoStub, getWorkflowStub } from "@cffn/cffn";
+const STUB_CODE = `import { Counter } from "./counter.ts";
+import { OrderWorkflow } from "./order-workflow.ts";
 
-const counter = getDoStub(Counter, env.COUNTER, "global");
+const counter = Counter.stub(env.COUNTER, "global");
 const hits = await counter.increment(1);
 //    ^? number
 
-const orders = getWorkflowStub(
-  OrderWorkflow,
-  env.ORDER_WORKFLOW,
-);
+const orders = OrderWorkflow.client(env.ORDER_WORKFLOW);
 const run = await orders.create({
   params: { orderId: "order-1" },
 });
@@ -115,7 +113,7 @@ const FEATURES = [
     {
         icon: Braces,
         title: "Typed RPC by construction",
-        body: "Methods are declared once. The compiled class exposes them, and getDoStub removes the definition's ctx while turning every result into Promise<Awaited<Result>>.",
+        body: "Methods are declared once. The compiled class exposes them, and Counter.stub removes the definition's ctx while turning every result into Promise<Awaited<Result>>.",
     },
     {
         icon: Layers,
@@ -381,7 +379,7 @@ const WorkflowShowcase = () => (
                     {[
                         "defineWorkflow<Env, Params>() pins the payload once",
                         "Step names and order drive replay, so wf.runStep helps in loops",
-                        "getWorkflowStub types create params and status().output",
+                        "OrderWorkflow.client types create params and status().output",
                         "Lifecycle hooks re-run on hibernation: keep them idempotent",
                     ].map((item) => (
                         <li className="flex gap-2.5" key={item}>
@@ -417,10 +415,10 @@ const StubShowcase = () => (
                     The caller sees types, not plumbing.
                 </h2>
                 <p className="text-fd-muted-foreground mt-3">
-                    getDoStub resolves the target and returns the namespace
-                    stub; getWorkflowStub returns the binding itself. Both read
-                    the compiled class, strip ctx, and carry results through
-                    Awaited — no proxy, no lost identity.
+                    Counter.stub resolves the target and returns the namespace
+                    stub with ctx stripped; OrderWorkflow.client returns the
+                    binding itself with status().output typed. Neither wraps the
+                    object — no proxy, no lost identity.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
                     <Link

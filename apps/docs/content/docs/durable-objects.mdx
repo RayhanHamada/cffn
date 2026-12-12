@@ -212,12 +212,12 @@ On compatibility dates before `2026-04-07`, call `ws.close(code, reason)` yourse
 
 ## Typed stubs
 
-`getDoStub` strips the definition's `ctx` from each method, so every call returns `Promise<Awaited<Result>>`.
+`Counter.stub` strips the definition's `ctx` from each method, so every call returns `Promise<Awaited<Result>>`.
 
 ```ts
-import { getDoStub } from "@cffn/cffn";
+import { Counter } from "./counter.ts";
 
-const counter = getDoStub(Counter, env.COUNTER, "global");
+const counter = Counter.stub(env.COUNTER, "global");
 const hits = await counter.increment(1);
 ```
 
@@ -228,9 +228,11 @@ const hits = await counter.increment(1);
 | `{ newUniqueId: {} }` | `namespace.newUniqueId(...)`; a different object on every call |
 | `{ idFromString: "550e8400-..." }` | `namespace.idFromString(...)` |
 
-The class-first overload types your methods even when the binding is unparameterized. If the namespace is already typed as `DurableObjectNamespace<InstanceType<typeof Counter>>`, you can leave the class out:
+`Counter.stub` types your methods even when the binding is unparameterized, which is the usual case with `cf workers types`. When the namespace is already typed as `DurableObjectNamespace<InstanceType<typeof Counter>>` — for example `ctx.exports.Counter` or an explicit cast — `getDoStub` is the equivalent function form:
 
 ```ts
+import { getDoStub } from "@cffn/cffn";
+
 const typed = getDoStub(
     env.COUNTER as DurableObjectNamespace<InstanceType<typeof Counter>>,
     "global"

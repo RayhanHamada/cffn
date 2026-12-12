@@ -71,7 +71,7 @@ Queue message types work the same way. Annotate the batch, `queue: (batch: Messa
 The playground routes its Worker with Hono v5. `handlers` wraps Hono's `fetch`, so the default export keeps the native `ExportedHandler` type while the routes live on the app. Each route is a `defineHandler` handler; it converts returned objects to JSON and validates request parameters with a Standard Schema before the handler runs. `createFactory<Env>()` pins the Worker environment once, so every handler sees typed bindings.
 
 ```ts title="src/index.ts"
-import { getDoStub, handlers } from "@cffn/cffn";
+import { handlers } from "@cffn/cffn";
 import { createFactory } from "hono/factory";
 import * as z from "zod";
 
@@ -91,7 +91,7 @@ const counterQuery = z.object({
 app.get(
     "/counter",
     defineHandler({ query: counterQuery })(async (c, { query }) => {
-        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
+        const counter = Counter.stub(c.env.COUNTER, query.name);
 
         return await counter.state();
     })

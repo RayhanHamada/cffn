@@ -97,7 +97,7 @@ export default handlers({
 The loaded module uses the same functional API as a static workflow.
 
 ```ts title="tenant module"
-import { defineWorkflow, getWorkflowStub } from "@cffn/cffn";
+import { defineWorkflow } from "@cffn/cffn";
 
 interface Env {
     readonly WORKFLOWS: Workflow<OrderParams>;
@@ -118,7 +118,7 @@ export const TenantWorkflow = defineWorkflow<Env, OrderParams>()({
 
 export default {
     async fetch(request: Request, env: Env) {
-        const orders = getWorkflowStub(TenantWorkflow, env.WORKFLOWS);
+        const orders = TenantWorkflow.client(env.WORKFLOWS);
         const instance = await orders.create({
             params: await request.json<OrderParams>(),
         });

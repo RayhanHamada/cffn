@@ -1,4 +1,4 @@
-import { getDoStub, getWorkflowStub, handlers } from "@cffn/cffn";
+import { handlers } from "@cffn/cffn";
 import { Scalar } from "@scalar/hono-api-reference";
 import { type } from "arktype";
 import type { Context } from "hono";
@@ -102,10 +102,10 @@ const getExports = (c: Context<AppEnv>) => {
 };
 
 const getCounter = (c: Context<AppEnv>, name: string) =>
-    getDoStub(Counter, getExports(c).Counter, name);
+    Counter.stub(getExports(c).Counter, name);
 
 const getOrders = (c: Context<AppEnv>) =>
-    getWorkflowStub(OrderWorkflow, getExports(c).OrderWorkflow);
+    OrderWorkflow.client(getExports(c).OrderWorkflow);
 
 const getBare = (c: Context<AppEnv>, name: string) =>
     getExports(c).BareCounter.getByName(name);

@@ -18,7 +18,7 @@ npm install @cffn/cffn
 ## Durable Objects
 
 ```ts
-import { defineDurableObject, getDoStub } from "@cffn/cffn";
+import { defineDurableObject } from "@cffn/cffn";
 
 export const Counter = defineDurableObject({
     vars: { hits: 0 },
@@ -32,16 +32,16 @@ export const Counter = defineDurableObject({
 });
 
 // After binding `Counter` as the `COUNTER` Durable Object namespace:
-const counter = getDoStub(Counter, env.COUNTER, "global");
+const counter = Counter.stub(env.COUNTER, "global");
 const hits = await counter.increment(1); // number
 ```
 
-`Counter` is a real `DurableObject<Env>` subclass — export it and declare the binding like any Durable Object. Inside a definition, `ctx` is the instance's [`DoContext`](packages/cffn/README.md), not the Worker's `ExecutionContext`. `getDoStub` removes `ctx` from every method and types the rest.
+`Counter` is a real `DurableObject<Env>` subclass — export it and declare the binding like any Durable Object. Inside a definition, `ctx` is the instance's [`DoContext`](packages/cffn/README.md), not the Worker's `ExecutionContext`. `Counter.stub` removes `ctx` from every method and types the rest.
 
 ## Workflows
 
 ```ts
-import { defineWorkflow, getWorkflowStub } from "@cffn/cffn";
+import { defineWorkflow } from "@cffn/cffn";
 
 export interface OrderParams {
     readonly orderId: string;
@@ -57,14 +57,14 @@ export const OrderWorkflow = defineWorkflow<Env, OrderParams>()({
     },
 });
 
-const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+const orders = OrderWorkflow.client(env.ORDER_WORKFLOW);
 const instance = await orders.create({
     params: { orderId: "order-1", amount: 25 },
 });
 const { status, output } = await instance.status();
 ```
 
-`OrderWorkflow` compiles to a `WorkflowEntrypoint<Env, OrderParams>` subclass. `getWorkflowStub` checks `create` params and types `status().output`.
+`OrderWorkflow` compiles to a `WorkflowEntrypoint<Env, OrderParams>` subclass. `OrderWorkflow.client` checks `create` params and types `status().output`.
 
 ## What you get
 

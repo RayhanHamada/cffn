@@ -36,7 +36,6 @@ export {
     type DoStubSurface,
     type DoStubTarget,
     type DurableObjectNamespaceLike,
-    type GetDoStub,
     getDoStub,
 } from "./durable-object/stub.ts";
 
@@ -80,11 +79,9 @@ export {
 } from "./workflow/define.ts";
 
 export {
-    type GetWorkflowStub,
-    type WorkflowStub,
-    type WorkflowStubBatchCreateResult,
-    type WorkflowStubCreateBatch,
-    type WorkflowStubInstance,
-    type WorkflowStubStatus,
-    getWorkflowStub,
+    type WorkflowClient,
+    type WorkflowClientBatchCreateResult,
+    type WorkflowClientCreateBatch,
+    type WorkflowClientInstance,
+    type WorkflowClientStatus,
 } from "./workflow/stub.ts";

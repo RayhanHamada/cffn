@@ -1,4 +1,3 @@
-import { getDoStub } from "@cffn/cffn";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vite-plus/test";
@@ -111,7 +110,7 @@ describe("playground worker", () => {
     });
 
     it("runs the scheduled alarm", async () => {
-        const counter = getDoStub(Counter, exports.Counter, "alarm");
+        const counter = Counter.stub(exports.Counter, "alarm");
 
         await counter.increment(3);
         await counter.scheduleReset(0);

@@ -9,6 +9,12 @@ import {
     type DoPublicMethods,
     invokeMethod,
 } from "./rpc.ts";
+import {
+    type DoStub,
+    type DoStubTarget,
+    type DurableObjectNamespaceLike,
+    resolveDoStub,
+} from "./stub.ts";
 
 /**
  * The current Durable Object's context, passed to every handler in a
@@ -139,6 +145,19 @@ export interface DoClass<
     new (ctx: DurableObjectState, env: Env): DoInstance<Env, Methods>;
     readonly prototype: DoInstance<Env, Methods>;
     readonly [DO_DEFINITION]?: CompiledDoDefinition<Env, Vars, Methods>;
+    /**
+     * Returns a typed stub for this Durable Object from any namespace shape.
+     *
+     * ```ts
+     * const counter = Counter.stub(env.COUNTER, "global");
+     * const hits = await counter.increment(1);
+     * ```
+     */
+    readonly stub: (
+        namespace: DurableObjectNamespaceLike,
+        target: DoStubTarget,
+        options?: DurableObjectNamespaceGetDurableObjectOptions
+    ) => DoStub<DoInstance<Env, Methods>>;
 }
 
 /** A compiled class with its concrete parameters erased for generic helpers. */
@@ -276,6 +295,16 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
     const states = new WeakMap<object, RuntimeState<Env, Vars>>();
 
     class CompiledDurableObject extends DurableObject<Env> {
+        static stub(
+            namespace: DurableObjectNamespaceLike,
+            target: DoStubTarget,
+            options?: DurableObjectNamespaceGetDurableObjectOptions
+        ): DoStub<DoInstance<Env, Methods>> {
+            return resolveDoStub(namespace, target, options) as DoStub<
+                DoInstance<Env, Methods>
+            >;
+        }
+
         constructor(ctx: DurableObjectState, env: Env) {
             super(ctx, env);
 

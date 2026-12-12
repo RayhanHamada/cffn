@@ -96,7 +96,7 @@ export const Counter = defineDurableObject({
 The runtime finds Durable Object classes by their export name, so the compiled class has to be a module export.
 
 ```ts title="src/index.ts"
-import { getDoStub, handlers } from "@cffn/cffn";
+import { handlers } from "@cffn/cffn";
 
 import { Counter } from "./counter.ts";
 
@@ -105,7 +105,7 @@ export { Counter };
 export default handlers({
     async fetch(request, env: Cloudflare.Env) {
         const name = new URL(request.url).searchParams.get("name") ?? "global";
-        const counter = getDoStub(Counter, env.COUNTER, name);
+        const counter = Counter.stub(env.COUNTER, name);
 
         return Response.json(await counter.increment(1));
     },

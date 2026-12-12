@@ -106,7 +106,6 @@ export default defineConfig({
 Inside workerd, `env` and `exports` come from `cloudflare:workers`:
 
 ```ts
-import { getDoStub } from "@cffn/cffn";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
@@ -115,13 +114,13 @@ import { Counter } from "../src/counter.ts";
 
 describe("worker", () => {
     it("calls the object through a typed stub", async () => {
-        const counter = getDoStub(Counter, env.COUNTER, "demo");
+        const counter = Counter.stub(env.COUNTER, "demo");
 
         await expect(counter.increment(2)).resolves.toMatchObject({ hits: 2 });
     });
 
     it("fires an alarm", async () => {
-        const counter = getDoStub(Counter, env.COUNTER, "alarm");
+        const counter = Counter.stub(env.COUNTER, "alarm");
 
         await counter.increment(3);
         await counter.scheduleReset(0);

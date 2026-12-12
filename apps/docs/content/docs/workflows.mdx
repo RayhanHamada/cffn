@@ -187,12 +187,12 @@ export { OrderWorkflow };
 
 ## Typed clients
 
-`getWorkflowStub` returns the binding itself, with `create` params and `status().output` typed from the compiled class.
+`OrderWorkflow.client` is a types-only identity cast: it returns the binding unchanged, adding typed `create` params and `status().output` from the compiled class.
 
 ```ts
-import { getWorkflowStub } from "@cffn/cffn";
+import { OrderWorkflow } from "./order-workflow.ts";
 
-const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+const orders = OrderWorkflow.client(env.ORDER_WORKFLOW);
 
 const instance = await orders.create({
     id: "order-1",
@@ -202,7 +202,7 @@ const instance = await orders.create({
 const { output } = await instance.status();
 ```
 
-Without the class, `getWorkflowStub(env.ORDER_WORKFLOW)` infers `Params` from the binding but leaves `Output` as `unknown`. Nothing verifies the class/binding pairing at runtime, so point the getter at the binding declared for that workflow.
+`client` only adds types: nothing verifies the class/binding pairing at runtime, so point it at the binding declared for that workflow. It is optional — a generated binding already carries `Params`, and using `env.ORDER_WORKFLOW` directly leaves `Output` as `unknown`.
 
 The client keeps the runtime surface: `get`, `create`, both `createBatch` forms, and `deleteBatch`. Instance IDs are not resolved eagerly.
 

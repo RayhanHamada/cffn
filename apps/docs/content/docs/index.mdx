@@ -62,7 +62,7 @@ export const Counter = defineDurableObject({
 Export it from a Worker, then call it through a typed stub. The stub strips the definition's `ctx`, so callers only see the arguments you declared.
 
 ```ts title="src/index.ts"
-import { getDoStub, handlers } from "@cffn/cffn";
+import { handlers } from "@cffn/cffn";
 
 import { Counter } from "./counter.ts";
 
@@ -70,7 +70,7 @@ export { Counter };
 
 export default handlers({
     async fetch(_request, env: Cloudflare.Env) {
-        const counter = getDoStub(Counter, env.COUNTER, "global");
+        const counter = Counter.stub(env.COUNTER, "global");
         const hits = await counter.increment(1);
 
         return Response.json({ hits });
@@ -85,7 +85,7 @@ export default handlers({
 |  | `defineDurableObject` | `defineWorkflow` |
 | --- | --- | --- |
 | Compiles to | `DurableObject<Env>` subclass | `WorkflowEntrypoint<Env, Params>` subclass |
-| Typed client | `getDoStub(Counter, env.COUNTER, name)` | `getWorkflowStub(Workflow, env.WORKFLOW)` |
+| Typed client | `Counter.stub(env.COUNTER, name)` | `OrderWorkflow.client(env.ORDER_WORKFLOW)` |
 | Local tests | `createTestDoCtx(Counter, { env })` | `introspectWorkflowInstance` from `cloudflare:test` |
 | State | `vars` + `ctx.storage` | `wf.params` + step results |
 | Hooks | `init`, `alarm`, `fetch`, `websocket` | `init`, `onStart`, `onComplete`, `onError` |

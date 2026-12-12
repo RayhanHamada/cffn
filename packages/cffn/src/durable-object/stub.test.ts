@@ -34,17 +34,27 @@ const createStub = () => ({
     profile: vi.fn(async () => await Promise.resolve({ id: "counter" })),
 });
 
-describe(getDoStub, () => {
-    it("resolves names through the namespace and returns a typed stub", async () => {
-        const id = createId();
-        const stub = createStub();
+const createNamespace = () => {
+    const id = createId();
+    const stub = createStub();
 
-        const namespace = {
+    return {
+        id,
+        stub,
+        namespace: {
             idFromName: vi.fn(() => id),
+            newUniqueId: vi.fn(() => id),
+            idFromString: vi.fn(() => id),
             get: vi.fn(() => stub),
-        };
+        },
+    };
+};
 
-        const counter = getDoStub(Counter, namespace, "global");
+describe("Counter.stub()", () => {
+    it("resolves names through the namespace and returns a typed stub", async () => {
+        const { id, namespace, stub } = createNamespace();
+
+        const counter = Counter.stub(namespace, "global");
 
         expect(namespace.idFromName).toHaveBeenCalledWith("global");
         expect(namespace.get).toHaveBeenCalledWith(id, undefined);
@@ -67,88 +77,119 @@ describe(getDoStub, () => {
     });
 
     it("accepts a pre-built DurableObjectId", () => {
+        const { namespace, stub } = createNamespace();
         const id = createId("fixed");
-        const stub = createStub();
 
-        const namespace = {
-            idFromName: vi.fn(() => createId()),
-            get: vi.fn(() => stub),
-        };
-
-        const counter = getDoStub(Counter, namespace, id);
+        const counter = Counter.stub(namespace, id);
 
         expect(namespace.idFromName).not.toHaveBeenCalled();
         expect(namespace.get).toHaveBeenCalledWith(id, undefined);
         expect(counter).toBe(stub);
     });
 
-    it("supports newUniqueId and idFromString targets", () => {
-        const id = createId("generated");
-        const stub = createStub();
+    it("allocates through newUniqueId and forwards its options", () => {
+        const { id, namespace, stub } = createNamespace();
 
-        const namespace = {
-            idFromName: vi.fn(() => createId()),
-            newUniqueId: vi.fn(() => id),
-            idFromString: vi.fn(() => id),
-            get: vi.fn(() => stub),
-        };
-
-        const unique = getDoStub(Counter, namespace, { newUniqueId: {} });
-        expect(namespace.newUniqueId).toHaveBeenCalledWith({});
-        expect(namespace.get).toHaveBeenCalledWith(id, undefined);
-        expect(unique).toBe(stub);
-
-        const parsed = getDoStub(Counter, namespace, {
-            idFromString: "abc123",
+        const counter = Counter.stub(namespace, {
+            newUniqueId: { jurisdiction: "eu" },
         });
 
-        expect(namespace.idFromString).toHaveBeenCalledWith("abc123");
-        expect(parsed).toBe(stub);
+        expect(namespace.newUniqueId).toHaveBeenCalledWith({
+            jurisdiction: "eu",
+        });
+        expect(namespace.get).toHaveBeenCalledWith(id, undefined);
+        expect(counter).toBe(stub);
     });
 
-    it("works with an already typed namespace", async () => {
+    it("parses ids through idFromString", () => {
+        const { namespace, stub } = createNamespace();
+
+        const counter = Counter.stub(namespace, { idFromString: "abc123" });
+
+        expect(namespace.idFromString).toHaveBeenCalledWith("abc123");
+        expect(counter).toBe(stub);
+    });
+
+    it("forwards get options to the namespace", () => {
+        const { id, namespace, stub } = createNamespace();
+        const options = { locationHint: "weur" } as const;
+
+        expect(Counter.stub(namespace, "global", options)).toBe(stub);
+        expect(namespace.get).toHaveBeenCalledWith(id, options);
+    });
+
+    it("works with an already typed namespace through getDoStub", async () => {
         type CounterInstance = InstanceType<typeof Counter>;
 
-        const id = createId();
-        const stub = createStub();
+        const { namespace } = createNamespace();
 
-        const namespace = {
-            idFromName: vi.fn(() => id),
-            get: vi.fn(() => stub),
-        } as unknown as DurableObjectNamespace<CounterInstance>;
+        const typedNamespace =
+            namespace as unknown as DurableObjectNamespace<CounterInstance>;
 
-        const counter = getDoStub(namespace, "global");
+        const counter = getDoStub(typedNamespace, "global");
         const value: Promise<number> = counter.increment(1);
 
-        expect(counter).toBe(stub);
         await expect(value).resolves.toBe(1);
     });
 
-    it("exposes the platform fetch and connect surface", () => {
-        const namespace = {
-            idFromName: vi.fn(() => createId()),
-            get: vi.fn(() => ({})),
+    it("forwards get options through getDoStub", () => {
+        type CounterInstance = InstanceType<typeof Counter>;
+
+        const { id, namespace, stub } = createNamespace();
+        const options = { locationHint: "weur" } as const;
+
+        const typedNamespace =
+            namespace as unknown as DurableObjectNamespace<CounterInstance>;
+
+        expect(getDoStub(typedNamespace, "global", options)).toBe(stub);
+        expect(namespace.get).toHaveBeenCalledWith(id, options);
+    });
+
+    it("rejects the removed class-first getDoStub call", () => {
+        const { namespace } = createNamespace();
+
+        const assertInvalidCalls = () => {
+            // @ts-expect-error the class form moved to Counter.stub()
+            getDoStub(Counter, "global");
+            // @ts-expect-error the class form moved to Counter.stub()
+            getDoStub(Counter, namespace, "global");
         };
 
-        const counter = getDoStub(Counter, namespace, "global");
+        expect(assertInvalidCalls).toBeTypeOf("function");
+    });
 
+    it("rejects namespaces missing id allocation or parsing", () => {
+        const { id, stub } = createNamespace();
+
+        const assertInvalidNamespaces = () => {
+            // @ts-expect-error newUniqueId and idFromString are required
+            Counter.stub({ idFromName: () => id, get: () => stub }, "global");
+            // @ts-expect-error the namespace must expose get()
+            Counter.stub({ idFromName: () => id }, "global");
+        };
+
+        expect(assertInvalidNamespaces).toBeTypeOf("function");
+    });
+
+    it("exposes the platform fetch and connect surface", () => {
+        const { namespace } = createNamespace();
+
+        const counter = Counter.stub(namespace, "global");
+
+        // oxlint-disable-next-line typescript/unbound-method -- type-level assertion only.
         expectTypeOf(counter.fetch).toEqualTypeOf<
             (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
         >();
+        // oxlint-disable-next-line typescript/unbound-method -- type-level assertion only.
         expectTypeOf(counter.connect).toEqualTypeOf<
             (address: SocketAddress | string, options?: SocketOptions) => Socket
         >();
     });
 
     it("infers the RPC surface and rejects invalid calls", () => {
-        const id = createId();
+        const { namespace } = createNamespace();
 
-        const namespace = {
-            idFromName: vi.fn(() => id),
-            get: vi.fn(() => ({})),
-        };
-
-        const counter = getDoStub(Counter, namespace, "global");
+        const counter = Counter.stub(namespace, "global");
 
         const assertInvalidCalls = (target: typeof counter) => {
             // @ts-expect-error increment takes a number
@@ -162,32 +203,17 @@ describe(getDoStub, () => {
         expect(assertInvalidCalls).toBeTypeOf("function");
     });
 
-    it("reports namespaces that cannot allocate or parse ids", () => {
-        const namespace = {
-            idFromName: vi.fn(() => createId()),
-            get: vi.fn(() => ({})),
-        };
+    it("keeps the static callable when a method is named stub", () => {
+        const WithStubMethod = defineDurableObject({
+            methods: {
+                stub: () => "instance-method",
+                ping: () => "pong",
+            },
+        });
 
-        expect(() =>
-            getDoStub(Counter, namespace, { newUniqueId: {} })
-        ).toThrow(/does not implement newUniqueId/u);
-        expect(() =>
-            getDoStub(Counter, namespace, { idFromString: "abc123" })
-        ).toThrow(/does not implement idFromString/u);
-    });
+        const { namespace, stub } = createNamespace();
 
-    it("forwards get options to the namespace", () => {
-        const id = createId();
-        const stub = createStub();
-
-        const namespace = {
-            idFromName: vi.fn(() => id),
-            get: vi.fn(() => stub),
-        };
-
-        const options = {} as DurableObjectNamespaceGetDurableObjectOptions;
-
-        expect(getDoStub(Counter, namespace, "global", options)).toBe(stub);
-        expect(namespace.get).toHaveBeenCalledWith(id, options);
+        expect(WithStubMethod.stub(namespace, "global")).toBe(stub);
+        expect(namespace.idFromName).toHaveBeenCalledWith("global");
     });
 });

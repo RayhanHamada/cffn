@@ -1,5 +1,4 @@
-import type { WorkflowStubInstance } from "@cffn/cffn";
-import { getWorkflowStub } from "@cffn/cffn";
+import type { WorkflowClientInstance } from "@cffn/cffn";
 import { introspectWorkflowInstance } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
@@ -22,14 +21,14 @@ describe("order workflow", () => {
         expect(output).toBeInstanceOf(Promise);
     });
 
-    it("types create and status through getWorkflowStub", async () => {
-        const orders = getWorkflowStub(OrderWorkflow, exports.OrderWorkflow);
+    it("types create and status through OrderWorkflow.client", async () => {
+        const orders = OrderWorkflow.client(exports.OrderWorkflow);
         const id = `stub-${crypto.randomUUID()}`;
 
         expectTypeOf(orders.create).toEqualTypeOf<
             (
                 options?: WorkflowInstanceCreateOptions<OrderParams>
-            ) => Promise<WorkflowStubInstance<OrderOutput>>
+            ) => Promise<WorkflowClientInstance<OrderOutput>>
         >();
 
         const created = await orders.create({

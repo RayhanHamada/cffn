@@ -3,11 +3,7 @@
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
 import { defineWorkflow } from "./define.ts";
-import {
-    type WorkflowStub,
-    type WorkflowStubInstance,
-    getWorkflowStub,
-} from "./stub.ts";
+import type { WorkflowClient, WorkflowClientInstance } from "./stub.ts";
 
 interface TestEnv {
     readonly GREETING: string;
@@ -57,10 +53,11 @@ const createBinding = () => {
     const binding = {
         get: vi.fn(async (_id: string) => instance),
         create: vi.fn(async () => instance),
-        createBatch: vi.fn(async () => ({
-            created: [instance],
-            errors: [],
-        })),
+        createBatch: vi.fn(async (options: unknown) =>
+            Array.isArray(options)
+                ? [instance]
+                : { created: [instance], errors: [] }
+        ),
         deleteBatch: vi.fn(async (ids: string[]) => ({
             deleted: ids.map((id) => ({ id })),
             errors: [],
@@ -72,19 +69,26 @@ const createBinding = () => {
 
 const asWorkflow = (binding: unknown) => binding as Workflow<OrderParams>;
 
-describe("getWorkflowStub()", () => {
+describe("OrderWorkflow.client()", () => {
     it("returns the binding itself without wrapping it", () => {
         const { binding } = createBinding();
 
-        const client = getWorkflowStub(OrderWorkflow, asWorkflow(binding));
+        const client = OrderWorkflow.client(asWorkflow(binding));
 
         expect(client).toBe(binding);
+    });
+
+    it("works when the static is detached from the class", () => {
+        const { binding } = createBinding();
+        const { client } = OrderWorkflow;
+
+        expect(client(asWorkflow(binding))).toBe(binding);
     });
 
     it("forwards create, get, createBatch, and deleteBatch", async () => {
         const { binding, instance } = createBinding();
 
-        const client = getWorkflowStub(OrderWorkflow, asWorkflow(binding));
+        const client = OrderWorkflow.client(asWorkflow(binding));
 
         const created = await client.create({
             id: "order-1",
@@ -117,21 +121,43 @@ describe("getWorkflowStub()", () => {
         });
     });
 
+    it("keeps the deprecated array form of createBatch", async () => {
+        const { binding, instance } = createBinding();
+
+        const client = OrderWorkflow.client(asWorkflow(binding));
+
+        // oxlint-disable-next-line typescript/no-deprecated -- the platform's deprecated array overload is still forwarded.
+        const created = await client.createBatch([
+            { id: "order-1", params: { orderId: "order-1", amount: 25 } },
+        ]);
+
+        expect(binding.createBatch).toHaveBeenCalledWith([
+            { id: "order-1", params: { orderId: "order-1", amount: 25 } },
+        ]);
+        expect(created).toStrictEqual([instance]);
+        expectTypeOf(created).toEqualTypeOf<
+            WorkflowClientInstance<OrderOutput>[]
+        >();
+    });
+
     it("types params from the class and output on instance status", async () => {
         const { binding } = createBinding();
 
-        const client = getWorkflowStub(OrderWorkflow, asWorkflow(binding));
+        const client = OrderWorkflow.client(asWorkflow(binding));
 
         expectTypeOf(client).toEqualTypeOf<
-            WorkflowStub<OrderParams, OrderOutput>
+            WorkflowClient<OrderParams, OrderOutput>
         >();
         expectTypeOf(client.create).toEqualTypeOf<
             (
                 options?: WorkflowInstanceCreateOptions<OrderParams>
-            ) => Promise<WorkflowStubInstance<OrderOutput>>
+            ) => Promise<WorkflowClientInstance<OrderOutput>>
         >();
         expectTypeOf(client.get).toEqualTypeOf<
-            (id: string) => Promise<WorkflowStubInstance<OrderOutput>>
+            (id: string) => Promise<WorkflowClientInstance<OrderOutput>>
+        >();
+        expectTypeOf(client.deleteBatch).toEqualTypeOf<
+            Workflow<OrderParams>["deleteBatch"]
         >();
 
         const instance = await client.create({
@@ -146,7 +172,7 @@ describe("getWorkflowStub()", () => {
     it("rejects params that do not match the workflow class", () => {
         const { binding } = createBinding();
 
-        const client = getWorkflowStub(OrderWorkflow, asWorkflow(binding));
+        const client = OrderWorkflow.client(asWorkflow(binding));
 
         const assertInvalidCalls = (target: typeof client) => {
             // @ts-expect-error amount must be a number
@@ -165,20 +191,10 @@ describe("getWorkflowStub()", () => {
     it("types an unparameterized binding through the class", () => {
         const untypedBinding = {} as Workflow;
 
-        const client = getWorkflowStub(OrderWorkflow, untypedBinding);
+        const client = OrderWorkflow.client(untypedBinding);
 
         expectTypeOf(client).toEqualTypeOf<
-            WorkflowStub<OrderParams, OrderOutput>
-        >();
-    });
-
-    it("infers params from a typed binding without the class", () => {
-        const { binding } = createBinding();
-
-        const client = getWorkflowStub(asWorkflow(binding));
-
-        expectTypeOf(client).toEqualTypeOf<
-            WorkflowStub<OrderParams, unknown>
+            WorkflowClient<OrderParams, OrderOutput>
         >();
     });
 
@@ -196,19 +212,9 @@ describe("getWorkflowStub()", () => {
 
         const assertMismatch = () => {
             // @ts-expect-error the binding expects OrderParams, not OtherParams
-            getWorkflowStub(OtherWorkflow, asWorkflow(binding));
+            OtherWorkflow.client(asWorkflow(binding));
         };
 
         expect(assertMismatch).toBeTypeOf("function");
-    });
-
-    it("passes the binding through untouched", () => {
-        // Typing is the getter's whole job; runtime identity is the invariant.
-        const callableBinding = {
-            get: vi.fn(),
-            create: vi.fn(),
-        } as unknown as Workflow<OrderParams>;
-
-        expect(getWorkflowStub(callableBinding)).toBe(callableBinding);
     });
 });

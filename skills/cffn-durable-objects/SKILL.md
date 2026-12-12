@@ -1,6 +1,6 @@
 ---
 name: cffn-durable-objects
-description: Define and call Cloudflare Durable Objects with cffn's defineDurableObject and getDoStub. Use when writing a Durable Object definition, exposing RPC methods, managing `vars` versus `ctx.storage`, adding init/alarm/fetch/WebSocket lifecycle handlers, typing an `Env`, or resolving a typed stub from a binding.
+description: Define and call Cloudflare Durable Objects with cffn's defineDurableObject and its static `stub`. Use when writing a Durable Object definition, exposing RPC methods, managing `vars` versus `ctx.storage`, adding init/alarm/fetch/WebSocket lifecycle handlers, typing an `Env`, or resolving a typed stub from a binding.
 license: MIT
 compatibility: Requires the @cffn/cffn package and a Workers project with `cloudflare:workers` types; compatibility date 2024-04-03 or later for RPC.
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # cffn Durable Objects
 
-`defineDurableObject` compiles a plain definition into a real `DurableObject<Env>` subclass. Handlers receive a `ctx` first argument; callers never pass it. `getDoStub` exposes each method on the client with `ctx` removed and the result awaited.
+`defineDurableObject` compiles a plain definition into a real `DurableObject<Env>` subclass. Handlers receive a `ctx` first argument; callers never pass it. `Counter.stub` exposes each method on the client with `ctx` removed and the result awaited.
 
 ## Definition shape
 
@@ -90,16 +90,16 @@ Environment typing: `Env` defaults to `Cloudflare.Env` (what `cf workers types` 
 ## Typed stubs
 
 ```ts
-import { getDoStub } from "@cffn/cffn";
+import { Counter } from "./counter.ts";
 
-const counter = getDoStub(Counter, env.COUNTER, "global");
+const counter = Counter.stub(env.COUNTER, "global");
 await counter.increment(1);
 
-const byId = getDoStub(Counter, env.COUNTER, { idFromString: "..." });
-const fresh = getDoStub(Counter, env.COUNTER, { newUniqueId: {} });
+const byId = Counter.stub(env.COUNTER, { idFromString: "..." });
+const fresh = Counter.stub(env.COUNTER, { newUniqueId: {} });
 ```
 
-Target forms: `string` → `idFromName`; `DurableObjectId` → used as-is; `{ newUniqueId }` and `{ idFromString }` → allocated/parsed. The class-first overload types methods even when the binding is unparameterized. `{ newUniqueId: {} }` creates a new object every call — persist `stub.id` to find it again.
+Target forms: `string` → `idFromName`; `DurableObjectId` → used as-is; `{ newUniqueId }` and `{ idFromString }` → allocated/parsed. The static types your methods even when the binding is unparameterized; `getDoStub(namespace, target)` takes the same arguments for a namespace already typed as `DurableObjectNamespace<Instance>`, such as `ctx.exports.Counter`. `{ newUniqueId: {} }` creates a new object every call — persist `stub.id` to find it again.
 
 ## Lifecycle handlers
 
