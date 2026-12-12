@@ -164,6 +164,23 @@ export type ClassMethods<Class> =
         ? Methods
         : never;
 
+/**
+ * Call signatures for {@link defineDurableObject}.
+ *
+ * Because TypeScript cannot partially infer type arguments, `Env` is inferred
+ * from the definition (for example an annotated handler context) and otherwise
+ * defaults to `Cloudflare.Env`.
+ */
+export type DefineDurableObject = <
+    Env = Cloudflare.Env,
+    Vars = undefined,
+    const Methods extends DoMethods<DoContext<Env, Vars>> = DoMethods<
+        DoContext<Env, Vars>
+    >,
+>(
+    definition: DoDefinition<Env, Vars, Methods>
+) => DoClass<Env, Vars, Methods>;
+
 const cloneVars = <Value>(value: Value): Value => {
     try {
         return structuredClone(value);
@@ -355,23 +372,6 @@ const compile = <Env, Vars, Methods extends DoMethods<DoContext<Env, Vars>>>(
 
     return CompiledDurableObject as unknown as DoClass<Env, Vars, Methods>;
 };
-
-/**
- * Call signatures for {@link defineDurableObject}.
- *
- * Because TypeScript cannot partially infer type arguments, `Env` is inferred
- * from the definition (for example an annotated handler context) and otherwise
- * defaults to `Cloudflare.Env`.
- */
-export type DefineDurableObject = <
-    Env = Cloudflare.Env,
-    Vars = undefined,
-    const Methods extends DoMethods<DoContext<Env, Vars>> = DoMethods<
-        DoContext<Env, Vars>
-    >,
->(
-    definition: DoDefinition<Env, Vars, Methods>
-) => DoClass<Env, Vars, Methods>;
 
 const defineDurableObjectImpl = (definition: unknown): unknown =>
     compile(

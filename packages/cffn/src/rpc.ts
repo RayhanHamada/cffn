@@ -14,22 +14,8 @@ export type DoHandler<Ctx, Args extends unknown[], Result> = (
     ...args: Args
 ) => Result | Promise<Result>;
 
-/** Phantom property used to recover methods from a compiled instance. */
-export const DO_METHODS: unique symbol = Symbol.for(
-    "cffn.durableObject.methods"
-);
-
-/** Marks compiled class values with their normalized definition. */
-export const DO_DEFINITION: unique symbol = Symbol.for(
-    "cffn.durableObject.definition"
-);
-
 /** A method entry in a Durable Object definition. */
-export type DoMethodEntry<Ctx> = (
-    this: void,
-    ctx: Ctx,
-    ...args: never[]
-) => unknown;
+export type DoMethodEntry<Ctx> = DoHandler<Ctx, never[], unknown>;
 
 /** A map of method names to handlers. */
 export type DoMethods<Ctx> = Record<string, DoMethodEntry<Ctx>>;
@@ -47,6 +33,16 @@ export type DoPublicMethods<Methods> = {
     [Key in keyof Methods]: DoPublicMethod<Methods[Key]>;
 };
 
+/** Phantom property used to recover methods from a compiled instance. */
+export const DO_METHODS: unique symbol = Symbol.for(
+    "cffn.durableObject.methods"
+);
+
+/** Marks compiled class values with their normalized definition. */
+export const DO_DEFINITION: unique symbol = Symbol.for(
+    "cffn.durableObject.definition"
+);
+
 /**
  * Calls an erased handler with runtime arguments.
  *
@@ -56,7 +52,7 @@ export type DoPublicMethods<Methods> = {
  * @internal
  */
 export const invokeMethod = async <Ctx, Result>(
-    handler: (ctx: Ctx, ...args: never[]) => unknown,
+    handler: DoHandler<Ctx, never[], unknown>,
     ctx: Ctx,
     args: readonly unknown[]
 ): Promise<Result> => {

@@ -19,11 +19,6 @@ type LifecycleHook<Context, Args extends unknown[]> = (
     ...args: Args
 ) => void | Promise<void>;
 
-/** Phantom property used to recover a workflow's normalized definition. */
-export const WORKFLOW_DEFINITION: unique symbol = Symbol.for(
-    "cffn.workflow.definition"
-);
-
 /** Context shared by every workflow handler. */
 export interface WorkflowContext<
     Env,
@@ -296,38 +291,71 @@ export interface AnyWorkflowClass {
     readonly [WORKFLOW_DEFINITION]?: unknown;
 }
 
-/** Extracts the environment type from a compiled workflow class. */
-export type WorkflowClassEnv<Class> =
+type WorkflowClassParts<Class> =
     Class extends WorkflowClass<
         infer Env,
-        infer _Params,
-        infer _Steps,
-        infer _Run
-    >
-        ? Env
-        : never;
-
-/** Extracts the params type from a compiled workflow class. */
-export type WorkflowClassParams<Class> =
-    Class extends WorkflowClass<
-        infer _Env,
         infer Params,
-        infer _Steps,
-        infer _Output
-    >
-        ? Params
-        : never;
-
-/** Extracts the output type from a compiled workflow class. */
-export type WorkflowClassOutput<Class> =
-    Class extends WorkflowClass<
-        infer _Env,
-        infer _Params,
         infer _Steps,
         infer Output
     >
-        ? Awaited<Output>
+        ? {
+              readonly env: Env;
+              readonly params: Params;
+              readonly output: Awaited<Output>;
+          }
         : never;
+
+/** Extracts the environment type from a compiled workflow class. */
+export type WorkflowClassEnv<Class> = WorkflowClassParts<Class>["env"];
+
+/** Extracts the params type from a compiled workflow class. */
+export type WorkflowClassParams<Class> = WorkflowClassParts<Class>["params"];
+
+/** Extracts the output type from a compiled workflow class. */
+export type WorkflowClassOutput<Class> = WorkflowClassParts<Class>["output"];
+
+/** Infers steps and output from a definition with a fixed environment/params. */
+export type DefineWorkflowWith<
+    Env,
+    Params extends WorkflowSerializable<Params> | unknown,
+> = <
+    const Steps extends WorkflowSteps<Env, Params> = WorkflowSteps<Env, Params>,
+    Output = unknown,
+>(
+    definition: WorkflowDefinition<Env, Params, Steps, Output>
+) => WorkflowClass<Env, Params, Steps, Output>;
+
+/**
+ * Call signatures for {@link defineWorkflow}.
+ *
+ * - Direct: `defineWorkflow({...})` infers steps and output, defaults `Env` to
+ *   `Cloudflare.Env` and `Params` to `unknown`.
+ * - Curried: `defineWorkflow<Env, Params>()({...})` pins both while still
+ *   inferring steps and output.
+ */
+export interface DefineWorkflow {
+    <
+        Env = Cloudflare.Env,
+        Params extends WorkflowSerializable<Params> | unknown = unknown,
+        const Steps extends WorkflowSteps<Env, Params> = WorkflowSteps<
+            Env,
+            Params
+        >,
+        Output = unknown,
+    >(
+        definition: WorkflowDefinition<Env, Params, Steps, Output>
+    ): WorkflowClass<Env, Params, Steps, Output>;
+
+    <
+        Env = Cloudflare.Env,
+        Params extends WorkflowSerializable<Params> | unknown = unknown,
+    >(): DefineWorkflowWith<Env, Params>;
+}
+
+/** Phantom property used to recover a workflow's normalized definition. */
+export const WORKFLOW_DEFINITION: unique symbol = Symbol.for(
+    "cffn.workflow.definition"
+);
 
 interface RuntimeState {
     readonly ready: Promise<void>;
@@ -571,44 +599,6 @@ const compileWorkflow = <
 
     return CompiledWorkflow;
 };
-
-/** Infers steps and output from a definition with a fixed environment/params. */
-export type DefineWorkflowWith<
-    Env,
-    Params extends WorkflowSerializable<Params> | unknown,
-> = <
-    const Steps extends WorkflowSteps<Env, Params> = WorkflowSteps<Env, Params>,
-    Output = unknown,
->(
-    definition: WorkflowDefinition<Env, Params, Steps, Output>
-) => WorkflowClass<Env, Params, Steps, Output>;
-
-/**
- * Call signatures for {@link defineWorkflow}.
- *
- * - Direct: `defineWorkflow({...})` infers steps and output, defaults `Env` to
- *   `Cloudflare.Env` and `Params` to `unknown`.
- * - Curried: `defineWorkflow<Env, Params>()({...})` pins both while still
- *   inferring steps and output.
- */
-export interface DefineWorkflow {
-    <
-        Env = Cloudflare.Env,
-        Params extends WorkflowSerializable<Params> | unknown = unknown,
-        const Steps extends WorkflowSteps<Env, Params> = WorkflowSteps<
-            Env,
-            Params
-        >,
-        Output = unknown,
-    >(
-        definition: WorkflowDefinition<Env, Params, Steps, Output>
-    ): WorkflowClass<Env, Params, Steps, Output>;
-
-    <
-        Env = Cloudflare.Env,
-        Params extends WorkflowSerializable<Params> | unknown = unknown,
-    >(): DefineWorkflowWith<Env, Params>;
-}
 
 type AnyWorkflowDefinition = WorkflowDefinition<
     unknown,

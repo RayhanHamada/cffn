@@ -22,11 +22,6 @@ import type {
  */
 export type DynamicWorkflowMetadata = Readonly<Record<string, unknown>>;
 
-/** Phantom property used to recover a dispatcher's normalized definition. */
-export const DYNAMIC_WORKFLOW_DEFINITION: unique symbol = Symbol.for(
-    "cffn.dynamicWorkflow.definition"
-);
-
 /** Context passed to a dynamic workflow's `load` handler. */
 export interface DynamicWorkflowLoadContext<Env, Metadata extends object> {
     /** The dispatcher's Worker execution context. */
@@ -160,6 +155,11 @@ export interface DefineDynamicWorkflow {
         definition: DynamicWorkflowDefinition<Env, Metadata>
     ) => DynamicWorkflowDispatcher<Env, Metadata, Output>;
 }
+
+/** Phantom property used to recover a dispatcher's normalized definition. */
+export const DYNAMIC_WORKFLOW_DEFINITION: unique symbol = Symbol.for(
+    "cffn.dynamicWorkflow.definition"
+);
 
 const assertDefinition = <Env, Metadata extends object>(
     definition: DynamicWorkflowDefinition<Env, Metadata>

@@ -42,10 +42,6 @@ export interface TestWebSocketHandlers {
     readonly error: (ws: WebSocket, error: unknown) => Promise<void>;
 }
 
-type MethodArgs<Entry> = Parameters<DoPublicMethod<Entry>>;
-
-type MethodResult<Entry> = Awaited<ReturnType<DoPublicMethod<Entry>>>;
-
 /**
  * A unit-test harness for a compiled Durable Object definition.
  *
@@ -107,6 +103,10 @@ export interface MockDoState extends DurableObjectState {
     readonly pending: Promise<unknown>[];
     readonly sockets: Set<WebSocket>;
 }
+
+type MethodArgs<Entry> = Parameters<DoPublicMethod<Entry>>;
+
+type MethodResult<Entry> = Awaited<ReturnType<DoPublicMethod<Entry>>>;
 
 const createTestId = (name: string): DurableObjectId => ({
     toString: () => name,
