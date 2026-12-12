@@ -6,8 +6,11 @@ import {
     createDynamicWorkflowEntrypoint,
     wrapWorkflowBinding,
 } from "@cloudflare/dynamic-workflows";
-import type { WorkflowEntrypoint } from "cloudflare:workers";
-import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
+import type {
+    WorkflowEntrypoint,
+    WorkflowEvent,
+    WorkflowStep,
+} from "cloudflare:workers";
 
 /**
  * Routing metadata attached to every dynamic workflow instance.
@@ -235,18 +238,15 @@ const defineDynamicWorkflowImpl = (
     definition?: unknown
 ):
     | DynamicWorkflowDispatcher<unknown, object>
-    | ((next: unknown) => DynamicWorkflowDispatcher<unknown, object>) => {
-    if (definition === undefined) {
-        return (next: unknown) =>
-            compileDynamicWorkflow(
-                next as DynamicWorkflowDefinition<unknown, object>
-            );
-    }
-
-    return compileDynamicWorkflow(
-        definition as DynamicWorkflowDefinition<unknown, object>
-    );
-};
+    | ((next: unknown) => DynamicWorkflowDispatcher<unknown, object>) =>
+    definition === undefined
+        ? (next) =>
+              compileDynamicWorkflow(
+                  next as DynamicWorkflowDefinition<unknown, object>
+              )
+        : compileDynamicWorkflow(
+              definition as DynamicWorkflowDefinition<unknown, object>
+          );
 
 /**
  * Defines the dispatcher side of a Cloudflare Dynamic Workflow.

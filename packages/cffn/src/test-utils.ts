@@ -7,8 +7,13 @@ import {
     type DoDefinition,
     resolveVars,
 } from "./define.ts";
-import { DO_DEFINITION, invokeMethod } from "./rpc.ts";
-import type { DoMethodEntry, DoMethods } from "./rpc.ts";
+import {
+    DO_DEFINITION,
+    type DoMethodEntry,
+    type DoMethods,
+    type DoPublicMethod,
+    invokeMethod,
+} from "./rpc.ts";
 
 /** Options for {@link createTestDoCtx}. */
 export interface TestDoCtxOptions<Env, Vars> {
@@ -37,19 +42,9 @@ export interface TestWebSocketHandlers {
     readonly error: (ws: WebSocket, error: unknown) => Promise<void>;
 }
 
-type MethodArgs<Entry> = Entry extends (
-    ctx: never,
-    ...args: infer Args
-) => unknown
-    ? Args
-    : never;
+type MethodArgs<Entry> = Parameters<DoPublicMethod<Entry>>;
 
-type MethodResult<Entry> = Entry extends (
-    ctx: never,
-    ...args: never[]
-) => infer Result
-    ? Awaited<Result>
-    : never;
+type MethodResult<Entry> = Awaited<ReturnType<DoPublicMethod<Entry>>>;
 
 /**
  * A unit-test harness for a compiled Durable Object definition.
@@ -359,14 +354,10 @@ const createTestDoCtxImpl = (
         state: optionState,
     } = options;
 
-    let id: DurableObjectId;
+    let id = optionId ?? createTestId("test");
 
-    if (optionId === undefined) {
-        id = createTestId("test");
-    } else if (typeof optionId === "string") {
-        id = createTestId(optionId);
-    } else {
-        id = optionId;
+    if (typeof id === "string") {
+        id = createTestId(id);
     }
 
     const baseState = createMockDurableObjectState(id);
@@ -414,77 +405,48 @@ const createTestDoCtxImpl = (
         return await invokeMethod(entry, ctx, args);
     };
 
-    // Handlers are copied into locals before the call. Calling
-    // `definition.alarm(ctx, ...)` would pass the definition object as `this`,
-    // but the compiled class invokes every handler detached, so `this` is
-    // `undefined` there. Copying keeps the harness faithful.
-    const alarm = async (alarmInfo?: AlarmInvocationInfo): Promise<void> => {
-        const handler = definition.alarm;
+    // Handlers are read and invoked detached: calling `definition.alarm(...)`
+    // would pass the definition object as `this`, but the compiled class
+    // invokes every handler with `this` unbound.
+    const defineRunner =
+        <Args extends unknown[], Result>(
+            getHandler: () =>
+                | ((
+                      context: DoContext<unknown, unknown>,
+                      ...args: Args
+                  ) => Result)
+                | undefined,
+            label: string
+        ) =>
+        async (...args: Args): Promise<Awaited<Result>> => {
+            const handler = getHandler();
 
-        if (handler === undefined) {
-            throw new Error("cffn: no alarm handler is defined.");
-        }
+            if (handler === undefined) {
+                throw new Error(`cffn: no ${label} handler is defined.`);
+            }
 
-        await ready;
-        await handler(ctx, alarmInfo);
-    };
+            await ready;
 
-    const fetch = async (request: Request): Promise<Response> => {
-        const handler = definition.fetch;
+            return await handler(ctx, ...args);
+        };
 
-        if (handler === undefined) {
-            throw new Error("cffn: no fetch handler is defined.");
-        }
-
-        await ready;
-
-        return await handler(ctx, request);
-    };
-
-    const connect = async (socket: Socket): Promise<void> => {
-        const handler = definition.connect;
-
-        if (handler === undefined) {
-            throw new Error("cffn: no connect handler is defined.");
-        }
-
-        await ready;
-        await handler(ctx, socket);
-    };
+    const alarm = defineRunner(() => definition.alarm, "alarm");
+    const fetch = defineRunner(() => definition.fetch, "fetch");
+    const connect = defineRunner(() => definition.connect, "connect");
 
     const websocket: TestWebSocketHandlers = {
-        message: async (ws, message) => {
-            const handler = definition.websocket?.message;
-
-            if (handler === undefined) {
-                throw new Error(
-                    "cffn: no WebSocket message handler is defined."
-                );
-            }
-
-            await ready;
-            await handler(ctx, ws, message);
-        },
-        close: async (ws, code, reason, wasClean) => {
-            const handler = definition.websocket?.close;
-
-            if (handler === undefined) {
-                throw new Error("cffn: no WebSocket close handler is defined.");
-            }
-
-            await ready;
-            await handler(ctx, ws, code, reason, wasClean);
-        },
-        error: async (ws, error) => {
-            const handler = definition.websocket?.error;
-
-            if (handler === undefined) {
-                throw new Error("cffn: no WebSocket error handler is defined.");
-            }
-
-            await ready;
-            await handler(ctx, ws, error);
-        },
+        message: defineRunner(
+            () => definition.websocket?.message,
+            "WebSocket message"
+        ),
+        close: defineRunner(
+            () => definition.websocket?.close,
+            "WebSocket close"
+        ),
+        error: defineRunner(
+            () => definition.websocket?.error,
+            "WebSocket error"
+        ),
     };
 
     return {
