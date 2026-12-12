@@ -302,12 +302,12 @@ importers:
       '@scalar/hono-api-reference':
         specifier: ^0.12.31
         version: 0.12.31(hono@5.0.1)
+      arktype:
+        specifier: ^3.0.6
+        version: 3.0.6
       hono:
         specifier: ^5.0.1
         version: 5.0.1
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
       '@cffn/cffn':
         specifier: workspace:*
@@ -2836,6 +2836,10 @@ packages:
 
   aria-query@5.3.0:
     resolution: {integrity: sha512-b0P0sZPKtyu8HkeRAfCq0IfURZK+SuwMjY1UXGBU27wpAiTwQAIlq56IbIO+ytk/JjS1fMR14ee5WBBfKi5J6A==}
+
+  arktype@3.0.6:
+    resolution: {integrity: sha512-LQRqvx5U2fatyrH9EPCqtv38UFfWAn83jWb7zBjg7ijVJuOuYMdp/qf3yZjaltHI7mnqf84p1pYOM089yKQr2Q==}
+    hasBin: true
 
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
@@ -6565,6 +6569,8 @@ snapshots:
   aria-query@5.3.0:
     dependencies:
       dequal: 2.0.3
+
+  arktype@3.0.6: {}
 
   assertion-error@2.0.1: {}
 

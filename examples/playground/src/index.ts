@@ -1,8 +1,8 @@
 import { getDoStub, getWorkflowStub, handlers } from "@cffn/cffn";
 import { Scalar } from "@scalar/hono-api-reference";
+import { type } from "arktype";
 import type { Context } from "hono";
 import { createFactory } from "hono/factory";
-import { z } from "zod";
 
 import { Counter } from "./counter.ts";
 import { getTenantWorkflows } from "./dynamic-workflow.ts";
@@ -23,30 +23,55 @@ interface AppEnv {
     Bindings: Env;
 }
 
-const nameQuery = z.object({
-    name: z.string().default("global"),
+const standardSchema = <S extends type.Any>(schema: S) => ({
+    "~standard": schema["~standard"],
 });
 
-const incrementQuery = nameQuery.extend({
-    by: z.coerce.number().int().positive().default(1),
-});
+const queryName = type("string").default("global");
 
-const scheduleQuery = nameQuery.extend({
-    delayMs: z.coerce.number().min(0).default(0),
-});
+const queryBy = type("unknown")
+    .pipe(Number)
+    .to("number.integer > 0")
+    .default(1);
 
-const orderQuery = z.object({
-    orderId: z.string().min(1).optional(),
-    amount: z.coerce.number().positive().default(1),
-});
+const queryDelayMs = type("unknown").pipe(Number).to("number >= 0").default(0);
 
-const dynamicOrderQuery = orderQuery.extend({
-    tenantId: z.string().min(1).default("demo"),
-});
+const queryAmount = type("unknown").pipe(Number).to("number > 0").default(1);
 
-const tenantQuery = z.object({
-    tenantId: z.string().min(1).default("demo"),
-});
+const queryOrderId = type.string.atLeastLength(1);
+
+const queryTenantId = type.string.atLeastLength(1).default("demo");
+
+const nameQuery = standardSchema(type({ name: queryName, "+": "delete" }));
+
+const incrementQuery = standardSchema(
+    type({ name: queryName, by: queryBy, "+": "delete" })
+);
+
+const scheduleQuery = standardSchema(
+    type({ name: queryName, delayMs: queryDelayMs, "+": "delete" })
+);
+
+const orderQuery = standardSchema(
+    type({
+        "orderId?": queryOrderId,
+        amount: queryAmount,
+        "+": "delete",
+    })
+);
+
+const dynamicOrderQuery = standardSchema(
+    type({
+        "orderId?": queryOrderId,
+        amount: queryAmount,
+        tenantId: queryTenantId,
+        "+": "delete",
+    })
+);
+
+const tenantQuery = standardSchema(
+    type({ tenantId: queryTenantId, "+": "delete" })
+);
 
 const factory = createFactory<AppEnv>();
 const app = factory.createApp();
@@ -248,8 +273,8 @@ app.get(
  * HTTP surface for the playground, routed with Hono v5.
  *
  * Each route is a `defineHandler` handler, so a returned object becomes JSON
- * and request query parameters are validated with Zod before the handler runs.
- * Scalar renders the OpenAPI document at `/`.
+ * and request query parameters are validated with ArkType before the handler
+ * runs. Scalar renders the OpenAPI document at `/`.
  */
 export default handlers({
     fetch: async (request, env: Env, ctx) => await app.fetch(request, env, ctx),
