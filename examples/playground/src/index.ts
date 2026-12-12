@@ -14,34 +14,6 @@ export { DynamicOrderWorkflow } from "./dynamic-workflow.ts";
 
 export { OrderWorkflow } from "./order-workflow.ts";
 
-/**
- * HTTP surface for the playground.
- *
- * `/` and `/ws` use the `@cffn/cffn` definition via `getDoStub`.
- * `/bare/*` uses a plain `DurableObject` subclass through the typed loopback
- * namespace from `ctx.exports`, with no `@cffn/cffn` involved.
- */
-export default handlers({
-    async fetch(request, env, ctx) {
-        const url = new URL(request.url);
-        const name = url.searchParams.get("name") ?? "global";
-
-        if (url.pathname.startsWith("/bare")) {
-            return await handleBare(request, url, name, ctx);
-        }
-
-        if (url.pathname.startsWith("/workflow")) {
-            return await handleWorkflow(request, url, env);
-        }
-
-        if (url.pathname.startsWith("/dynamic-workflow")) {
-            return await handleDynamicWorkflow(request, url);
-        }
-
-        return await handleCffn(request, url, name, env);
-    },
-});
-
 const handleBare = async (
     request: Request,
     url: URL,
@@ -197,3 +169,35 @@ const readAmount = (url: URL) => {
 
 const invalidAmount = () =>
     Response.json({ error: "by must be a positive integer" }, { status: 400 });
+
+const fetchHandler: ExportedHandlerFetchHandler<Env> = async (
+    request,
+    env,
+    ctx
+) => {
+    const url = new URL(request.url);
+    const name = url.searchParams.get("name") ?? "global";
+
+    if (url.pathname.startsWith("/bare")) {
+        return await handleBare(request, url, name, ctx);
+    }
+
+    if (url.pathname.startsWith("/workflow")) {
+        return await handleWorkflow(request, url, env);
+    }
+
+    if (url.pathname.startsWith("/dynamic-workflow")) {
+        return await handleDynamicWorkflow(request, url);
+    }
+
+    return await handleCffn(request, url, name, env);
+};
+
+/**
+ * HTTP surface for the playground.
+ *
+ * `/` and `/ws` use the `@cffn/cffn` definition via `getDoStub`.
+ * `/bare/*` uses a plain `DurableObject` subclass through the typed loopback
+ * namespace from `ctx.exports`, with no `@cffn/cffn` involved.
+ */
+export default handlers({ fetch: fetchHandler });
