@@ -72,7 +72,7 @@ const counter = getDoStub(Counter, env.COUNTER, "global"); // idFromName("global
 const hits = await counter.increment(1); // number
 ```
 
-`ctx` is a `DoContext` (`ctx`, `env`, `id`, `storage`, `vars`), not the Worker's `ExecutionContext`. `Env` defaults to `Cloudflare.Env`. Targets: a name, a `DurableObjectId`, `{ newUniqueId: {} }`, or `{ idFromString: string }`.
+`ctx` is a `DoContext` (`state`, `env`, `id`, `storage`, `vars`), not the Worker's `ExecutionContext`; `ctx.state` is the raw `DurableObjectState`. `Env` defaults to `Cloudflare.Env`. Targets: a name, a `DurableObjectId`, `{ newUniqueId: {} }`, or `{ idFromString: string }`.
 
 ### `vars`
 

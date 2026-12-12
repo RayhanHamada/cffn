@@ -19,15 +19,12 @@ describe("playground worker", () => {
         });
 
         const state = await exports.default.fetch(
-            "https://example.com/?name=demo"
+            "https://example.com/counter?name=demo"
         );
 
         await expect(state.json()).resolves.toMatchObject({
-            name: "demo",
-            state: {
-                hits: 2,
-                total: 2,
-            },
+            hits: 2,
+            total: 2,
         });
     });
 
@@ -38,12 +35,12 @@ describe("playground worker", () => {
         );
 
         const response = await exports.default.fetch(
-            "https://example.com/?name=bob"
+            "https://example.com/counter?name=bob"
         );
 
         await expect(response.json()).resolves.toMatchObject({
-            name: "bob",
-            state: { hits: 0, total: 0 },
+            hits: 0,
+            total: 0,
         });
     });
 
@@ -70,6 +67,47 @@ describe("playground worker", () => {
         await expect(received).resolves.toBe(
             JSON.stringify({ type: "count", hits: 1, received: "ping" })
         );
+    });
+
+    it("rejects an invalid amount before the handler runs", async () => {
+        const response = await exports.default.fetch(
+            "https://example.com/increment?name=invalid&by=0",
+            { method: "POST" }
+        );
+
+        expect(response.status).toBe(400);
+        await expect(response.json()).resolves.toMatchObject({
+            error: "Validation failed",
+        });
+    });
+
+    it("returns JSON for an unknown route", async () => {
+        const response = await exports.default.fetch(
+            "https://example.com/unknown"
+        );
+
+        expect(response.status).toBe(404);
+        await expect(response.json()).resolves.toStrictEqual({
+            error: "no route for GET /unknown",
+        });
+    });
+
+    it("serves the Scalar reference and the OpenAPI document", async () => {
+        const reference = await exports.default.fetch("https://example.com/");
+
+        expect(reference.status).toBe(200);
+        expect(reference.headers.get("content-type")).toContain("text/html");
+        await expect(reference.text()).resolves.toContain("scalar");
+
+        const document = await exports.default.fetch(
+            "https://example.com/openapi.json"
+        );
+
+        await expect(document.json()).resolves.toMatchObject({
+            openapi: "3.1.0",
+            info: { title: "cffn playground API" },
+            paths: { "/counter": {} },
+        });
     });
 
     it("runs the scheduled alarm", async () => {

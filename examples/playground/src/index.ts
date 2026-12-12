@@ -1,7 +1,12 @@
 import { getDoStub, getWorkflowStub, handlers } from "@cffn/cffn";
+import { Scalar } from "@scalar/hono-api-reference";
+import type { Context } from "hono";
+import { createFactory } from "hono/factory";
+import { z } from "zod";
 
 import { Counter } from "./counter.ts";
 import { getTenantWorkflows } from "./dynamic-workflow.ts";
+import { openApiDocument } from "./openapi.ts";
 import { OrderWorkflow } from "./order-workflow.ts";
 
 export { BareCounter } from "./bare.ts";
@@ -14,190 +19,238 @@ export { DynamicOrderWorkflow } from "./dynamic-workflow.ts";
 
 export { OrderWorkflow } from "./order-workflow.ts";
 
-const handleBare = async (
-    request: Request,
-    url: URL,
-    name: string,
-    ctx: ExecutionContext
-) => {
-    const bare = ctx.exports.BareCounter.getByName(name);
+interface AppEnv {
+    Bindings: Env;
+}
 
-    if (url.pathname === "/bare/increment" && request.method === "POST") {
-        const by = readAmount(url);
+const nameQuery = z.object({
+    name: z.string().default("global"),
+});
 
-        return by === null
-            ? invalidAmount()
-            : Response.json(await bare.increment(by));
-    }
+const incrementQuery = nameQuery.extend({
+    by: z.coerce.number().int().positive().default(1),
+});
 
-    if (url.pathname === "/bare/reset" && request.method === "POST") {
-        await bare.reset();
+const scheduleQuery = nameQuery.extend({
+    delayMs: z.coerce.number().min(0).default(0),
+});
 
-        return Response.json(await bare.state());
-    }
+const orderQuery = z.object({
+    orderId: z.string().min(1).optional(),
+    amount: z.coerce.number().positive().default(1),
+});
 
-    if (url.pathname === "/bare/schedule" && request.method === "POST") {
-        const delayMs = Number(url.searchParams.get("delayMs") ?? "0");
+const dynamicOrderQuery = orderQuery.extend({
+    tenantId: z.string().min(1).default("demo"),
+});
 
-        return Response.json(await bare.scheduleReset(delayMs));
-    }
+const tenantQuery = z.object({
+    tenantId: z.string().min(1).default("demo"),
+});
 
-    if (url.pathname === "/bare/fetch" || url.pathname === "/bare/ws") {
-        return await bare.fetch(request);
-    }
+const factory = createFactory<AppEnv>();
+const app = factory.createApp();
+const { defineHandler } = factory;
 
-    return Response.json({ name, state: await bare.state() });
-};
+app.route(
+    "/",
+    Scalar.serve({
+        document: openApiDocument,
+        pageTitle: "cffn playground API",
+    })
+);
 
-const handleWorkflow = async (request: Request, url: URL, env: Env) => {
-    const orders = getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW);
+app.notFound((c) =>
+    c.json({ error: `no route for ${c.req.method} ${c.req.path}` }, 404)
+);
 
-    if (url.pathname === "/workflow" && request.method === "POST") {
-        const orderId = url.searchParams.get("orderId") ?? crypto.randomUUID();
-        const amount = Number(url.searchParams.get("amount") ?? "1");
+const isCloudflareExecutionContext = (
+    value: Context<AppEnv>["executionCtx"]
+): value is ExecutionContext =>
+    typeof value === "object" && value !== null && "exports" in value;
 
-        if (!Number.isFinite(amount) || amount <= 0) {
-            return Response.json(
-                { error: "amount must be a positive number" },
-                { status: 400 }
-            );
-        }
+const getBare = (c: Context<AppEnv>, name: string) => {
+    const { executionCtx } = c;
 
-        const instance = await orders.create({
-            id: orderId,
-            params: { orderId, amount },
-        });
-
-        return Response.json({ id: instance.id });
-    }
-
-    if (!url.pathname.startsWith("/workflow/")) {
-        return Response.json(
-            { error: "use POST /workflow or GET /workflow/<id>" },
-            { status: 404 }
+    if (!isCloudflareExecutionContext(executionCtx)) {
+        throw new Error(
+            "cffn: Hono did not receive the Worker ExecutionContext."
         );
     }
 
-    const id = url.pathname.slice("/workflow/".length);
-    const instance = await orders.get(id);
-    const { status, output } = await instance.status();
-
-    return Response.json({ id, status, output });
+    return executionCtx.exports.BareCounter.getByName(name);
 };
 
-const handleDynamicWorkflow = async (request: Request, url: URL) => {
-    const tenantId = url.searchParams.get("tenantId") ?? "demo";
-    const workflows = getTenantWorkflows(tenantId);
+app.get(
+    "/counter",
+    defineHandler({ query: nameQuery })(async (c, { query }) => {
+        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
 
-    if (url.pathname === "/dynamic-workflow" && request.method === "POST") {
-        const orderId = url.searchParams.get("orderId") ?? crypto.randomUUID();
-        const amount = Number(url.searchParams.get("amount") ?? "1");
+        return await counter.state();
+    })
+);
 
-        if (!Number.isFinite(amount) || amount <= 0) {
-            return Response.json(
-                { error: "amount must be a positive number" },
-                { status: 400 }
-            );
-        }
+app.post(
+    "/increment",
+    defineHandler({ query: incrementQuery })(async (c, { query }) => {
+        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
+
+        return await counter.increment(query.by);
+    })
+);
+
+app.post(
+    "/reset",
+    defineHandler({ query: nameQuery })(async (c, { query }) => {
+        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
+
+        await counter.reset();
+
+        return await counter.state();
+    })
+);
+
+app.post(
+    "/schedule",
+    defineHandler({ query: scheduleQuery })(async (c, { query }) => {
+        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
+
+        return await counter.scheduleReset(query.delayMs);
+    })
+);
+
+app.get(
+    "/ws",
+    defineHandler({ query: nameQuery })(async (c, { query }) => {
+        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
+
+        return await counter.fetch(c.req.raw);
+    })
+);
+
+app.get(
+    "/bare",
+    defineHandler({ query: nameQuery })(async (c, { query }) => {
+        const bare = getBare(c, query.name);
+
+        return { name: query.name, state: await bare.state() };
+    })
+);
+
+app.post(
+    "/bare/increment",
+    defineHandler({ query: incrementQuery })(async (c, { query }) => {
+        const bare = getBare(c, query.name);
+
+        return await bare.increment(query.by);
+    })
+);
+
+app.post(
+    "/bare/reset",
+    defineHandler({ query: nameQuery })(async (c, { query }) => {
+        const bare = getBare(c, query.name);
+
+        await bare.reset();
+
+        return await bare.state();
+    })
+);
+
+app.post(
+    "/bare/schedule",
+    defineHandler({ query: scheduleQuery })(async (c, { query }) => {
+        const bare = getBare(c, query.name);
+
+        return await bare.scheduleReset(query.delayMs);
+    })
+);
+
+app.get(
+    "/bare/fetch",
+    defineHandler({ query: nameQuery })(async (c, { query }) => {
+        const bare = getBare(c, query.name);
+
+        return await bare.fetch(c.req.raw);
+    })
+);
+
+app.get(
+    "/bare/ws",
+    defineHandler({ query: nameQuery })(async (c, { query }) => {
+        const bare = getBare(c, query.name);
+
+        return await bare.fetch(c.req.raw);
+    })
+);
+
+app.post(
+    "/workflow",
+    defineHandler({ query: orderQuery })(async (c, { query }) => {
+        const orders = getWorkflowStub(OrderWorkflow, c.env.ORDER_WORKFLOW);
+        const orderId = query.orderId ?? crypto.randomUUID();
+
+        const instance = await orders.create({
+            id: orderId,
+            params: { orderId, amount: query.amount },
+        });
+
+        return { id: instance.id };
+    })
+);
+
+app.get(
+    "/workflow/:id",
+    defineHandler<AppEnv, "/workflow/:id">(async (c) => {
+        const orders = getWorkflowStub(OrderWorkflow, c.env.ORDER_WORKFLOW);
+        const id = c.req.param("id");
+
+        const instance = await orders.get(id);
+        const { status, output } = await instance.status();
+
+        return { id, status, output };
+    })
+);
+
+app.post(
+    "/dynamic-workflow",
+    defineHandler({ query: dynamicOrderQuery })(async (c, { query }) => {
+        const workflows = getTenantWorkflows(query.tenantId);
+        const orderId = query.orderId ?? crypto.randomUUID();
 
         const instance = await workflows.create({
-            id: `${tenantId}-${orderId}`,
-            params: { orderId, amount },
+            id: `${query.tenantId}-${orderId}`,
+            params: { orderId, amount: query.amount },
         });
 
         const id = await Promise.resolve(instance.id);
 
-        return Response.json({ id, tenantId });
-    }
+        return { id, tenantId: query.tenantId };
+    })
+);
 
-    if (!url.pathname.startsWith("/dynamic-workflow/")) {
-        return Response.json(
-            {
-                error: "use POST /dynamic-workflow or GET /dynamic-workflow/<id>",
-            },
-            { status: 404 }
-        );
-    }
+app.get(
+    "/dynamic-workflow/:id",
+    defineHandler({ query: tenantQuery })<AppEnv, "/dynamic-workflow/:id">(
+        async (c, { query }) => {
+            const workflows = getTenantWorkflows(query.tenantId);
+            const id = c.req.param("id");
 
-    const id = url.pathname.slice("/dynamic-workflow/".length);
-    const instance = await workflows.get(id);
-    const { status, output } = await instance.status();
+            const instance = await workflows.get(id);
+            const { status, output } = await instance.status();
 
-    return Response.json({ id, status, output });
-};
-
-const handleCffn = async (
-    request: Request,
-    url: URL,
-    name: string,
-    env: Env
-) => {
-    const counter = getDoStub(Counter, env.COUNTER, name);
-
-    if (url.pathname === "/ws") {
-        return await counter.fetch(request);
-    }
-
-    if (url.pathname === "/increment" && request.method === "POST") {
-        const by = readAmount(url);
-
-        return by === null
-            ? invalidAmount()
-            : Response.json(await counter.increment(by));
-    }
-
-    if (url.pathname === "/reset" && request.method === "POST") {
-        await counter.reset();
-
-        return Response.json(await counter.state());
-    }
-
-    if (url.pathname === "/schedule" && request.method === "POST") {
-        const delayMs = Number(url.searchParams.get("delayMs") ?? "0");
-
-        return Response.json(await counter.scheduleReset(delayMs));
-    }
-
-    return Response.json({ name, state: await counter.state() });
-};
-
-const readAmount = (url: URL) => {
-    const by = Number(url.searchParams.get("by") ?? "1");
-
-    return Number.isInteger(by) && by > 0 ? by : null;
-};
-
-const invalidAmount = () =>
-    Response.json({ error: "by must be a positive integer" }, { status: 400 });
-
-const fetchHandler: ExportedHandlerFetchHandler<Env> = async (
-    request,
-    env,
-    ctx
-) => {
-    const url = new URL(request.url);
-    const name = url.searchParams.get("name") ?? "global";
-
-    if (url.pathname.startsWith("/bare")) {
-        return await handleBare(request, url, name, ctx);
-    }
-
-    if (url.pathname.startsWith("/workflow")) {
-        return await handleWorkflow(request, url, env);
-    }
-
-    if (url.pathname.startsWith("/dynamic-workflow")) {
-        return await handleDynamicWorkflow(request, url);
-    }
-
-    return await handleCffn(request, url, name, env);
-};
+            return { id, status, output };
+        }
+    )
+);
 
 /**
- * HTTP surface for the playground.
+ * HTTP surface for the playground, routed with Hono v5.
  *
- * `/` and `/ws` use the `@cffn/cffn` definition via `getDoStub`.
- * `/bare/*` uses a plain `DurableObject` subclass through the typed loopback
- * namespace from `ctx.exports`, with no `@cffn/cffn` involved.
+ * Each route is a `defineHandler` handler, so a returned object becomes JSON
+ * and request query parameters are validated with Zod before the handler runs.
+ * Scalar renders the OpenAPI document at `/`.
  */
-export default handlers({ fetch: fetchHandler });
+export default handlers({
+    fetch: async (request, env: Env, ctx) => await app.fetch(request, env, ctx),
+});

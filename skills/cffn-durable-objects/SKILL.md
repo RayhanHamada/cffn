@@ -37,11 +37,11 @@ Fields: `methods` every handler is `(ctx, ...args) => Result | Promise<Result>`;
 
 ## `ctx` is a `DoContext`
 
-Every handler receives `ctx`: the current Durable Object's context. It is **not** the Workers `ExecutionContext` a Worker entrypoint receives. The raw Cloudflare state sits at `ctx.ctx`.
+Every handler receives `ctx`: the current Durable Object's context. It is **not** the Workers `ExecutionContext` a Worker entrypoint receives. The raw Cloudflare state sits at `ctx.state`.
 
 ```ts
 interface DoContext<Env, Vars> {
-    readonly ctx: DurableObjectState; // acceptWebSocket, waitUntil, storage alarms
+    readonly state: DurableObjectState; // acceptWebSocket, waitUntil, storage alarms
     readonly env: Env;
     readonly id: DurableObjectId;
     readonly storage: DurableObjectStorage;
@@ -49,7 +49,7 @@ interface DoContext<Env, Vars> {
 }
 ```
 
-So hibernation is `ctx.ctx.acceptWebSocket(server)`, and the transactional storage handle is `ctx.storage`. Declaration files that already say `ctx.blockConcurrencyWhile(...)` are wrong: that method is on `DurableObjectState`, reached as `ctx.ctx.blockConcurrencyWhile(...)`.
+So hibernation is `ctx.state.acceptWebSocket(server)`, and the transactional storage handle is `ctx.storage`. Declaration files that already say `ctx.blockConcurrencyWhile(...)` are wrong: that method is on `DurableObjectState`, reached as `ctx.state.blockConcurrencyWhile(...)`.
 
 ## `vars` versus `storage`
 
@@ -120,7 +120,7 @@ fetch: (ctx, request) => {
     }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    ctx.ctx.acceptWebSocket(server);
+    ctx.state.acceptWebSocket(server);
     return new Response(null, { status: 101, webSocket: client });
 },
 websocket: {

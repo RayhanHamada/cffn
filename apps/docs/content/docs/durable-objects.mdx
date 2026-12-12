@@ -38,11 +38,11 @@ The runtime reserves several method names: `fetch`, `connect`, `alarm`, `webSock
 
 ### `DoContext`
 
-Every handler receives `ctx`, the current Durable Object's context. This is not the Workers `ExecutionContext` a Worker entrypoint gets as its own `ctx`: inside a definition, `ctx` is always this interface, and the raw `DurableObjectState` it wraps is `ctx.ctx`.
+Every handler receives `ctx`, the current Durable Object's context. This is not the Workers `ExecutionContext` a Worker entrypoint gets as its own `ctx`: inside a definition, `ctx` is always this interface, and the raw `DurableObjectState` it wraps is `ctx.state`.
 
 ```ts
 interface DoContext<Env, Vars> {
-    readonly ctx: DurableObjectState;
+    readonly state: DurableObjectState;
     readonly env: Env;
     readonly id: DurableObjectId;
     readonly storage: DurableObjectStorage;
@@ -50,7 +50,7 @@ interface DoContext<Env, Vars> {
 }
 ```
 
-`ctx`, `env`, `id`, and `storage` are the Cloudflare surfaces you already know. `vars` holds the value from your definition.
+`state`, `env`, `id`, and `storage` are the Cloudflare surfaces you already know. `vars` holds the value from your definition.
 
 <Callout title="Env is inferred">
 `Env` defaults to `Cloudflare.Env`, so the generated binding types reach every
@@ -179,7 +179,7 @@ const Counter = defineDurableObject({
 
 ## fetch and WebSockets
 
-`fetch` receives the calls made through `stub.fetch(...)`. To get hibernation, hand the server socket to `ctx.ctx.acceptWebSocket(...)`, and the `websocket` handlers run when the object wakes. `vars` does not survive hibernation, so put per-socket state in `ws.serializeAttachment(...)` or in storage.
+`fetch` receives the calls made through `stub.fetch(...)`. To get hibernation, hand the server socket to `ctx.state.acceptWebSocket(...)`, and the `websocket` handlers run when the object wakes. `vars` does not survive hibernation, so put per-socket state in `ws.serializeAttachment(...)` or in storage.
 
 ```ts
 const Chat = defineDurableObject({
@@ -191,7 +191,7 @@ const Chat = defineDurableObject({
         const pair = new WebSocketPair();
         const [client, server] = Object.values(pair);
 
-        ctx.ctx.acceptWebSocket(server);
+        ctx.state.acceptWebSocket(server);
 
         return new Response(null, { status: 101, webSocket: client });
     },
@@ -259,7 +259,7 @@ it("increments in vars", async () => {
 });
 ```
 
-The harness exposes `ctx` (the `DoContext`, which carries the mock `DurableObjectState` as `ctx.ctx`), `env`, `vars`, `ready`, and `call(name, ...args)` typed with the definition's arguments and results, plus `alarm`, `fetch`, `connect`, and `websocket.message/close/error`. Each runner maps to one definition field, and calling the runner for a handler you did not declare throws.
+The harness exposes `ctx` (the `DoContext`, which carries the mock `DurableObjectState` as `ctx.state`), `env`, `vars`, `ready`, and `call(name, ...args)` typed with the definition's arguments and results, plus `alarm`, `fetch`, `connect`, and `websocket.message/close/error`. Each runner maps to one definition field, and calling the runner for a handler you did not declare throws.
 
 The harness provides an in-memory key/value `storage`, a mock `blockConcurrencyWhile`, and mock `acceptWebSocket`/`getWebSockets`. It does not implement SQL, facets, bookmarks, synchronous storage, or real sockets. Pass `options.state` to supply a different state surface.
 
@@ -295,7 +295,7 @@ With `@cloudflare/vitest-plugin` you do not need the alias, and you can test aga
 
 ## Edge cases
 
-- **No `this`.** Handlers are called as plain functions, so `this` is `undefined` inside every handler, `init` included. The types declare `this: void`, which turns `this.something` into a compile error. Read the instance from `ctx`: `ctx.ctx` is the raw `DurableObjectState`, and `ctx.env`, `ctx.id`, `ctx.storage`, and `ctx.vars` are the same values the class holds.
+- **No `this`.** Handlers are called as plain functions, so `this` is `undefined` inside every handler, `init` included. The types declare `this: void`, which turns `this.something` into a compile error. Read the instance from `ctx`: `ctx.state` is the raw `DurableObjectState`, and `ctx.env`, `ctx.id`, `ctx.storage`, and `ctx.vars` are the same values the class holds.
 - **Prototype surface.** Wrappers live on the class prototype, so export the class value itself.
 - **Hibernation.** WebSocket handlers run after a wake, but `vars` starts over. Use attachments or storage.
 - **No shutdown hook.** Write durable state incrementally, because there is no eviction callback to flush it on.

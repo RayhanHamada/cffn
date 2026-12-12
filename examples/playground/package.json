@@ -11,6 +11,11 @@
         "test": "vp test run",
         "typecheck": "cf workers types && vp check --no-fmt --no-lint"
     },
+    "dependencies": {
+        "@scalar/hono-api-reference": "^0.12.31",
+        "hono": "^5.0.1",
+        "zod": "^4.6.7"
+    },
     "devDependencies": {
         "@cffn/cffn": "workspace:*",
         "@cloudflare/dynamic-workflows": "^0.1.1",
