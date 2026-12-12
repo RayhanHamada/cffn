@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from "vite-plus/test";
 
-import { defineDurableObject } from "./define.ts";
-import { invokeMethod } from "./rpc.ts";
+import { invokeMethod } from "./durable-object-rpc.ts";
+import { defineDurableObject } from "./durable-object.ts";
 import { createTestDoCtx } from "./test-utils.ts";
 
 interface TestEnv {

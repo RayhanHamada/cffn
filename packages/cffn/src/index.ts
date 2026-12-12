@@ -9,8 +9,8 @@
 export {
     type AnyDoClass,
     type ClassEnv,
-    type ClassVars,
     type ClassMethods,
+    type ClassVars,
     type CompiledDoDefinition,
     type DefineDurableObject,
     type DoClass,
@@ -20,9 +20,7 @@ export {
     type DoVars,
     type DoWebSocketHandlers,
     defineDurableObject,
-} from "./define.ts";
-
-export { type HandlersDefinition, handlers } from "./handlers.ts";
+} from "./durable-object.ts";
 
 export {
     type DoHandler,
@@ -31,7 +29,7 @@ export {
     type DoPublicMethod,
     type DoPublicMethods,
     type DoSerializable,
-} from "./rpc.ts";
+} from "./durable-object-rpc.ts";
 
 export {
     type DoStub,
@@ -40,7 +38,9 @@ export {
     type DurableObjectNamespaceLike,
     type GetDoStub,
     getDoStub,
-} from "./stub.ts";
+} from "./durable-object-stub.ts";
+
+export { type HandlersDefinition, handlers } from "./handlers.ts";
 
 export {
     type CreateTestDoCtx,

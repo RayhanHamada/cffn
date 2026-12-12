@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vite-plus/test";
 
-import { defineDurableObject } from "./define.ts";
+import { defineDurableObject } from "./durable-object.ts";
 import { createMockDurableObjectState, createTestDoCtx } from "./test-utils.ts";
 
 interface TestEnv {
@@ -254,6 +254,91 @@ describe(createTestDoCtx, () => {
 
         await expect(callUnknown("nope")).rejects.toThrow(
             'unknown RPC method "nope"'
+        );
+    });
+
+    it("implements key/value, list, alarm, and transaction storage", async () => {
+        const { storage } = createMockDurableObjectState();
+
+        await storage.put({ a: 1, b: 2, c: 3 });
+        await storage.put("d", 4);
+
+        await expect(storage.get(["a", "c", "missing"])).resolves.toStrictEqual(
+            new Map([
+                ["a", 1],
+                ["c", 3],
+            ])
+        );
+        await expect(storage.get("d")).resolves.toBe(4);
+
+        await expect(storage.list({ prefix: "a" })).resolves.toStrictEqual(
+            new Map([["a", 1]])
+        );
+        await expect(
+            storage.list({ start: "b", end: "d" })
+        ).resolves.toStrictEqual(
+            new Map([
+                ["b", 2],
+                ["c", 3],
+            ])
+        );
+        await expect(
+            storage.list({ startAfter: "b", reverse: true, limit: 2 })
+        ).resolves.toStrictEqual(
+            new Map([
+                ["d", 4],
+                ["c", 3],
+            ])
+        );
+
+        await expect(storage.delete(["a", "b"])).resolves.toBe(2);
+        await expect(storage.delete("missing")).resolves.toBeFalsy();
+        await expect(storage.delete("c")).resolves.toBeTruthy();
+
+        await storage.setAlarm(new Date(1000));
+        await expect(storage.getAlarm()).resolves.toBe(1000);
+
+        await expect(
+            storage.transaction(async (txn) => {
+                await txn.put("e", 5);
+
+                return await txn.get("e");
+            })
+        ).resolves.toBe(5);
+        await expect(storage.get("e")).resolves.toBe(5);
+
+        await storage.deleteAll();
+        await expect(storage.get("d")).resolves.toBeUndefined();
+        await expect(storage.getAlarm()).resolves.toBeNull();
+    });
+
+    it("treats an explicit undefined vars override as unset", async () => {
+        const WithVars = defineDurableObject({
+            vars: () => ({ counter: 1 }),
+            methods: {
+                read: (ctx) => ctx.vars.counter,
+            },
+        });
+
+        const overridden = createTestDoCtx(WithVars, { env, vars: undefined });
+        const resolved = createTestDoCtx(WithVars, { env });
+
+        await overridden.ready;
+        await resolved.ready;
+
+        expect(overridden.vars).toBeUndefined();
+        expect(resolved.vars).toStrictEqual({ counter: 1 });
+    });
+
+    it("rejects a class that was not compiled by defineDurableObject", () => {
+        const notCompiled = () => {};
+
+        const create = createTestDoCtx as unknown as (
+            input: unknown
+        ) => unknown;
+
+        expect(() => create(notCompiled)).toThrow(
+            /not created by defineDurableObject/u
         );
     });
 });

@@ -1,4 +1,11 @@
 import {
+    DO_DEFINITION,
+    type DoMethodEntry,
+    type DoMethods,
+    type DoPublicMethod,
+    invokeMethod,
+} from "./durable-object-rpc.ts";
+import {
     type AnyDoClass,
     type ClassEnv,
     type ClassVars,
@@ -6,14 +13,7 @@ import {
     type DoContext,
     type DoDefinition,
     resolveVars,
-} from "./define.ts";
-import {
-    DO_DEFINITION,
-    type DoMethodEntry,
-    type DoMethods,
-    type DoPublicMethod,
-    invokeMethod,
-} from "./rpc.ts";
+} from "./durable-object.ts";
 
 /** Options for {@link createTestDoCtx}. */
 export interface TestDoCtxOptions<Env, Vars> {

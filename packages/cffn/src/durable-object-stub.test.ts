@@ -2,8 +2,8 @@
 
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
-import { defineDurableObject } from "./define.ts";
-import { getDoStub } from "./stub.ts";
+import { getDoStub } from "./durable-object-stub.ts";
+import { defineDurableObject } from "./durable-object.ts";
 
 const Counter = defineDurableObject({
     vars: () => ({ hits: 0 }),
@@ -160,5 +160,34 @@ describe(getDoStub, () => {
         };
 
         expect(assertInvalidCalls).toBeTypeOf("function");
+    });
+
+    it("reports namespaces that cannot allocate or parse ids", () => {
+        const namespace = {
+            idFromName: vi.fn(() => createId()),
+            get: vi.fn(() => ({})),
+        };
+
+        expect(() =>
+            getDoStub(Counter, namespace, { newUniqueId: {} })
+        ).toThrow(/does not implement newUniqueId/u);
+        expect(() =>
+            getDoStub(Counter, namespace, { idFromString: "abc123" })
+        ).toThrow(/does not implement idFromString/u);
+    });
+
+    it("forwards get options to the namespace", () => {
+        const id = createId();
+        const stub = createStub();
+
+        const namespace = {
+            idFromName: vi.fn(() => id),
+            get: vi.fn(() => stub),
+        };
+
+        const options = {} as DurableObjectNamespaceGetDurableObjectOptions;
+
+        expect(getDoStub(Counter, namespace, "global", options)).toBe(stub);
+        expect(namespace.get).toHaveBeenCalledWith(id, options);
     });
 });

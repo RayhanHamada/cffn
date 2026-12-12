@@ -8,7 +8,7 @@ import {
     type DoMethods,
     type DoPublicMethods,
     invokeMethod,
-} from "./rpc.ts";
+} from "./durable-object-rpc.ts";
 
 /**
  * The current Durable Object's context, passed to every handler in a

@@ -539,4 +539,86 @@ describe(defineWorkflow, () => {
         expect(contexts[5]).toStrictEqual({ loaded: "one" });
         expect(contexts).toHaveLength(6);
     });
+
+    it("omits step config fields that are not set", async () => {
+        const Workflow = defineWorkflow({
+            steps: {
+                charge: {
+                    run: (_wf, amount: number) => amount,
+                    retries: { limit: 2, delay: "1 second" },
+                },
+            },
+            async run(wf) {
+                return await wf.steps.charge(5);
+            },
+        });
+
+        const { records, step } = createStepHarness();
+
+        await new Workflow(createExecutionContext(), env).run(
+            createEvent({}),
+            step
+        );
+
+        expect(records[0]?.config).toStrictEqual({
+            retries: { limit: 2, delay: "1 second" },
+        });
+    });
+
+    it("calls a bare step without config or rollback options", async () => {
+        const Workflow = defineWorkflow({
+            steps: { load: (_wf, id: string) => id },
+            async run(wf) {
+                return await wf.steps.load("a");
+            },
+        });
+
+        const { records, step } = createStepHarness();
+
+        await new Workflow(createExecutionContext(), env).run(
+            createEvent({}),
+            step
+        );
+
+        expect(records[0]?.config).toBeUndefined();
+        expect(records[0]?.rollback).toBeUndefined();
+    });
+
+    it("forwards rollback options for a step without retry config", async () => {
+        const rollback = vi.fn<(wf: unknown, ctx: unknown) => Promise<void>>();
+        const rollbackConfig = { timeout: 500 };
+
+        const Workflow = defineWorkflow({
+            steps: {
+                charge: {
+                    run: (_wf, amount: number) => amount,
+                    rollback,
+                    rollbackConfig,
+                },
+            },
+            async run(wf) {
+                return await wf.steps.charge(5);
+            },
+        });
+
+        const { records, step } = createStepHarness();
+
+        await new Workflow(createExecutionContext(), env).run(
+            createEvent({}),
+            step
+        );
+
+        expect(records[0]?.config).toBeUndefined();
+
+        const options = records[0]?.rollback as {
+            rollback: (ctx: unknown) => Promise<void>;
+            rollbackConfig: unknown;
+        };
+
+        expect(options.rollbackConfig).toStrictEqual(rollbackConfig);
+
+        await options.rollback({});
+
+        expect(rollback).toHaveBeenCalledOnce();
+    });
 });
