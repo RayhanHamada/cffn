@@ -69,7 +69,7 @@ import { Counter } from "./counter.ts";
 export { Counter };
 
 export default handlers({
-    async fetch(_request, env) {
+    async fetch(_request, env: Cloudflare.Env) {
         const counter = getDoStub(Counter, env.COUNTER, "global");
         const hits = await counter.increment(1);
 

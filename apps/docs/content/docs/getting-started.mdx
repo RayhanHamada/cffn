@@ -103,7 +103,7 @@ import { Counter } from "./counter.ts";
 export { Counter };
 
 export default handlers({
-    async fetch(request, env) {
+    async fetch(request, env: Cloudflare.Env) {
         const name = new URL(request.url).searchParams.get("name") ?? "global";
         const counter = getDoStub(Counter, env.COUNTER, name);
 
@@ -170,7 +170,7 @@ Then include the generated types in `tsconfig.json`:
 }
 ```
 
-`cf dev`, `cf build`, and `cf workers types` all write `.cloudflare/types/index.d.ts`. Its `Cloudflare.Env` flows into every cffn handler by default, so you rarely need a hand-written `Env`.
+`cf dev`, `cf build`, and `cf workers types` all write `.cloudflare/types/index.d.ts`. Its `Cloudflare.Env` describes your bindings. Pass it to `handlers` and `define*` explicitly — annotate `env: Cloudflare.Env` or pass `handlers<Cloudflare.Env>({ ... })` — so you rarely need a hand-written `Env`.
 
 <Callout type="warn" title="cf needs Node.js">
     Loading `cloudflare.config.ts` fails under Bun. Run `cf` with Node.js.

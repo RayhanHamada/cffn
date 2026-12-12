@@ -74,7 +74,7 @@ const loadTenant = (env: Env, metadata: TenantMetadata) =>
     }));
 
 export default handlers({
-    fetch(request, env) {
+    fetch(request, env: Env) {
         const tenantId = request.headers.get("x-tenant-id");
 
         if (tenantId === null) {

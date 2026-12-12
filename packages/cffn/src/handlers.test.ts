@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 
-import { handlers } from "./handlers.ts";
+import { type HandlersDefinition, handlers } from "./handlers.ts";
 
 interface TestEnv {
     readonly GREETING: string;
@@ -41,7 +41,7 @@ describe(handlers, () => {
         const request = incomingRequest();
 
         const compiled = handlers({
-            fetch: (event, bindings, execution) => {
+            fetch: (event, bindings: TestEnv, execution) => {
                 expect(event).toBe(request);
                 expect(bindings).toBe(env);
                 expect(execution).toBe(ctx);
@@ -79,6 +79,18 @@ describe(handlers, () => {
             "email",
             "queue",
         ]);
+    });
+
+    it("defaults Env to unknown", () => {
+        const compiled = handlers({
+            fetch: (_request, bindings) => {
+                expectTypeOf(bindings).toEqualTypeOf<unknown>();
+
+                return new Response();
+            },
+        });
+
+        expectTypeOf(compiled).toEqualTypeOf<HandlersDefinition<unknown>>();
     });
 
     it("infers Env and QueueMessage from annotated handlers", () => {
