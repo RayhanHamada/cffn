@@ -6,7 +6,9 @@ A minimal Worker that demonstrates `@cffn/cffn` end to end:
 - `src/bare.ts` is the same object written by hand as a plain `DurableObject` subclass, with no `@cffn/cffn`: class fields, public RPC methods, constructor `blockConcurrencyWhile`, and overridden lifecycle hooks. Compare the two files side by side.
 - `src/order-workflow.ts` defines a Workflow with `defineWorkflow`: typed parameters, declared steps with retry/timeout, `run` with the native `event`/`step` arguments, and `init`/`onStart`/`onComplete`/`onError` lifecycle hooks.
 - `src/dynamic-workflow.ts` defines a Dynamic Workflows dispatcher with `defineDynamicWorkflow` imported from the optional `@cffn/cffn/dynamic-workflows` subpath: the tenant's `TenantWorkflow` class lives in `src/tenant-workflow.js`, is loaded at run time through the `LOADER` binding, and receives `TENANT_ID` in its `env`.
-- `src/index.ts` wraps the Worker default export with `handlers`, resolves a named instance with `getDoStub` for the `@cffn/cffn` object, uses `ctx.exports.BareCounter` for the bare object, starts/inspects static workflows through `getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW)`, and starts/inspects tenant workflows through `getTenantWorkflows(tenantId)`.
+- `src/index.ts` routes the Worker with Hono v5. Every route is a `defineHandler` handler, so returned objects become JSON and query parameters are validated with Zod before the handler runs. Hono's native `fetch` is wrapped in `handlers` for the Worker default export. `src/openapi.ts` describes the same HTTP surface.
+- Scalar renders the OpenAPI document at `/` and serves it at `/openapi.json`.
+- `src/index.ts` resolves a named instance with `getDoStub` for the `@cffn/cffn` object, uses `ctx.exports.BareCounter` for the bare object, starts/inspects static workflows through `getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW)`, and starts/inspects tenant workflows through `getTenantWorkflows(tenantId)`.
 - `cloudflare.config.ts` declares the two Durable Object exports, both Workflow exports (`OrderWorkflow` and `DynamicOrderWorkflow`), the Worker Loader binding, and their typed env bindings with the `cf` CLI.
 - `test/index.test.ts`, `test/bare.test.ts`, `test/workflow.test.ts`, and `test/dynamic-workflow.test.ts` exercise the real runtime (workerd) through `@cloudflare/vitest-plugin`. The dynamic test loads the tenant module through Worker Loader end to end.
 
@@ -27,7 +29,9 @@ All routes accept `?name=<instance>` to pick a Durable Object by name.
 
 | Route | Description |
 | --- | --- |
-| `GET /` | Reads the instance state through the typed `@cffn/cffn` stub. |
+| `GET /` | Scalar API reference rendered from `src/openapi.ts`. |
+| `GET /openapi.json` | The OpenAPI 3.1 document Scalar renders. |
+| `GET /counter` | Reads the instance state through the typed `@cffn/cffn` stub. |
 | `POST /increment?by=2` | Adds to the counter; the route rejects non-positive values with a 400. |
 | `POST /reset` | Clears vars and stored state. |
 | `POST /schedule?delayMs=0` | Sets an alarm that resets `vars.hits`. |
@@ -45,18 +49,20 @@ All routes accept `?name=<instance>` to pick a Durable Object by name.
 
 ```bash
 curl "http://localhost:5173/increment?name=demo&by=2" -X POST
-curl "http://localhost:5173/?name=demo"
+curl "http://localhost:5173/counter?name=demo"
 curl "http://localhost:5173/workflow?orderId=demo&amount=25" -X POST
 curl "http://localhost:5173/workflow/demo"
 curl "http://localhost:5173/dynamic-workflow?tenantId=acme&orderId=demo&amount=25" -X POST
 curl "http://localhost:5173/dynamic-workflow/acme-demo?tenantId=acme"
 ```
 
+Open `http://localhost:5173/` for the Scalar reference.
+
 ## What to copy
 
-`src/counter.ts` is the `@cffn/cffn` pattern: one plain object, handlers receive `ctx`, and the exported class is a real `DurableObject<Env>` subclass. `src/bare.ts` is the equivalent without the library; diff the two to see what `@cffn/cffn` removes.
+`src/counter.ts` is the `@cffn/cffn` pattern: one plain object, handlers receive `ctx`, and the exported class is a real `DurableObject<Env>` subclass. `src/bare.ts` is the equivalent without the library; diff the two to see what `@cffn/cffn` removes. The raw Cloudflare state is `ctx.state` inside a definition; `ctx.storage`, `ctx.env`, `ctx.id`, and `ctx.vars` sit beside it.
 
-`src/index.ts` shows both Durable Object client sides: `getDoStub(Counter, env.COUNTER, name)` for `@cffn/cffn`, and `ctx.exports.BareCounter.getByName(name)` for the bare class, whose RPC methods are typed straight from the class declaration.
+`src/index.ts` shows both Durable Object client sides: `getDoStub(Counter, env.COUNTER, name)` for `@cffn/cffn`, and `ctx.exports.BareCounter.getByName(name)` for the bare class, whose RPC methods are typed straight from the class declaration. It also shows the Hono v5 integration: `defineHandler` routes with Standard Schema validation, returned values converted to JSON, and one OpenAPI document rendered by Scalar at the root.
 
 `src/order-workflow.ts` is the Workflow pattern: `defineWorkflow<Env, Params>()({...})` pins the environment and payload once, then steps and lifecycle hooks are inferred with no annotations. Note that `run` receives the native `event` and `step` objects, so `wf.steps` is a convenience over the same `step.do(...)` calls. `src/index.ts` then reuses the class with `getWorkflowStub(OrderWorkflow, env.ORDER_WORKFLOW)`, so `create` checks `params` and `status()` returns the typed output.
 

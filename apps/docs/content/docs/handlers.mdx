@@ -66,6 +66,44 @@ export default handlers({
 
 Queue message types work the same way. Annotate the batch, `queue: (batch: MessageBatch<MyMessage>, ...)`, or set the second type argument: `handlers<MyEnv, MyMessage>({ ... })`.
 
+## Hono
+
+The playground routes its Worker with Hono v5. `handlers` wraps Hono's `fetch`, so the default export keeps the native `ExportedHandler` type while the routes live on the app. Each route is a `defineHandler` handler; it converts returned objects to JSON and validates request parameters with a Standard Schema before the handler runs. `createFactory<Env>()` pins the Worker environment once, so every handler sees typed bindings.
+
+```ts title="src/index.ts"
+import { getDoStub, handlers } from "@cffn/cffn";
+import { createFactory } from "hono/factory";
+import * as z from "zod";
+
+import { Counter } from "./counter.ts";
+
+interface AppEnv {
+    Bindings: Env;
+}
+
+const factory = createFactory<AppEnv>();
+const app = factory.createApp();
+const { defineHandler } = factory;
+const counterQuery = z.object({
+    name: z.string().default("global"),
+});
+
+app.get(
+    "/counter",
+    defineHandler({ query: counterQuery })(async (c, { query }) => {
+        const counter = getDoStub(Counter, c.env.COUNTER, query.name);
+
+        return await counter.state();
+    })
+);
+
+export default handlers({
+    fetch: async (request, env: Env, ctx) => await app.fetch(request, env, ctx),
+});
+```
+
+`defineHandler` is experimental in Hono v5. A failed request validation returns `400` before the handler runs. Await Durable Object and Workflow RPC calls inside an `async` handler: Workers RPC returns a thenable rather than a native `Promise`, and `defineHandler` only awaits native promises before it converts the result. The playground uses the same pattern for every route and mounts a Scalar reference at `/`, rendered from the OpenAPI document in `src/openapi.ts`.
+
 ## Fields
 
 Each field is optional and matches the corresponding `ExportedHandler` member. If you leave a field out, the runtime does not receive it.

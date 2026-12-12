@@ -383,7 +383,7 @@ const createTestDoCtxImpl = (
         : resolveVars(definition.vars, state, env as unknown);
 
     const ctx: DoContext<unknown, unknown> = {
-        ctx: state,
+        state,
         env,
         id: state.id,
         storage: state.storage,

@@ -83,7 +83,7 @@ export const Counter = defineDurableObject({
             const pair = new WebSocketPair();
             const [client, server] = Object.values(pair);
 
-            ctx.ctx.acceptWebSocket(server);
+            ctx.state.acceptWebSocket(server);
 
             return new Response(null, { status: 101, webSocket: client });
         }
